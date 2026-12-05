@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { COVER_MAX_PX, hasExif, isHeicHeader, prepareCoverImage, validateImageInput } from './prepareImage'
+import { COMPRESSION_LIB_URL, COVER_MAX_PX, hasExif, isHeicHeader, prepareCoverImage, validateImageInput } from './prepareImage'
 import type { PrepareDeps } from './prepareImage'
 
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0))
@@ -76,9 +76,21 @@ describe('prepareCoverImage', () => {
       fileType: 'image/jpeg',
       useWebWorker: true,
       preserveExif: false,
+      libURL: expect.any(String),
     })
     expect(out.name).toBe('cover.jpg')
     expect(out.type).toBe('image/jpeg')
+  })
+
+  it('loads the compression worker script from our own bundle, never a CDN', async () => {
+    const deps = fakeDeps()
+    await prepareCoverImage(new File([jpegWithExif()], 'x.jpg', { type: 'image/jpeg' }), deps)
+    const options = vi.mocked(deps.compress).mock.calls[0][1]
+    expect(options.libURL).toBe(COMPRESSION_LIB_URL)
+    expect(options.libURL).toMatch(/browser-image-compression/)
+    expect(options.libURL).not.toMatch(/jsdelivr|unpkg|cdn/i)
+    // Absolute and same-origin: importScripts() inside the library's blob: worker cannot resolve a relative path.
+    expect(new URL(options.libURL).origin).toBe(window.location.origin)
   })
 
   it('converts HEIC (detected by bytes, even with empty MIME) before compressing', async () => {

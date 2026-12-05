@@ -1,3 +1,9 @@
+// Self-hosted copy of the library's UMD build. With useWebWorker the library importScripts()
+// this inside its blob: worker; without libURL it would fetch it from cdn.jsdelivr.net.
+import compressionLibUrl from 'browser-image-compression/dist/browser-image-compression.js?url'
+
+// Made absolute because a blob: worker cannot resolve a root-relative URL.
+export const COMPRESSION_LIB_URL: string = new URL(compressionLibUrl, document.baseURI).href
 export const COVER_MAX_PX = 1600
 export const MAX_INPUT_BYTES = 25 * 1024 * 1024
 
@@ -12,6 +18,7 @@ export type CompressOptions = {
   fileType: 'image/jpeg'
   useWebWorker: boolean
   preserveExif: false
+  libURL: string
 }
 
 export type PrepareDeps = {
@@ -82,6 +89,7 @@ export async function prepareCoverImage(file: File, deps: PrepareDeps = defaultD
     fileType: 'image/jpeg',
     useWebWorker: true,
     preserveExif: false,
+    libURL: COMPRESSION_LIB_URL,
   })
   return new File([compressed], 'cover.jpg', { type: 'image/jpeg' })
 }
