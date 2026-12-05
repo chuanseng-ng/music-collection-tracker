@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createWorker, type Worker } from '../src/app'
 import type { Env } from '../src/env'
+import { leaveHousehold } from '../src/households'
 import { MAX_PHOTO_BYTES, sniffPhotoType } from '../src/photos'
 import { AUD, createTokenFactory, TEAM_DOMAIN, type TokenFactory } from './accessTokens'
 import { addHousehold, addMember } from './fixtures'
@@ -96,6 +97,8 @@ describe('PUT then GET /api/items/:id/photo', () => {
     expect(get.headers.get('Content-Type')).toBe('image/jpeg')
     expect(get.headers.get('Cache-Control')).toBe('private, max-age=86400')
     expect(get.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(get.headers.get('Content-Disposition')).toBe('inline')
+    expect(get.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox")
     expect(get.headers.get('ETag')).toBe(putBody.etag)
     expect(new Uint8Array(await get.arrayBuffer())).toEqual(jpeg())
   })
@@ -174,6 +177,151 @@ describe('PUT then GET /api/items/:id/photo', () => {
     const id = await createItem(OWNER)
     expect((await call(null, 'GET', `/api/items/${id}/photo`)).status).toBe(401)
     expect((await call(null, 'PUT', `/api/items/${id}/photo`, jpeg(), 'image/jpeg')).status).toBe(401)
+  })
+})
+
+describe('household membership changes (F1)', () => {
+  it('a member who leaves loses access to their item left in the household; current members keep it', async () => {
+    const ownerId = await userIdOf(OWNER)
+    const partnerId = await userIdOf(PARTNER)
+    await addHousehold(h.env.DB, 'h1', ownerId)
+    await addMember(h.env.DB, 'h1', partnerId, '2026-02-01T00:00:00.000Z')
+    const id = await createItem(PARTNER)
+    await h.env.DB.prepare("UPDATE items SET household_id = 'h1' WHERE id = ?1").bind(id).run()
+    expect((await call(PARTNER, 'PUT', `/api/items/${id}/photo`, jpeg(), 'image/jpeg')).status).toBe(201)
+
+    expect(await leaveHousehold(h.env.DB, 'h1', partnerId)).toEqual({ kind: 'left' })
+
+    expect((await call(PARTNER, 'GET', `/api/items/${id}/photo`)).status).toBe(404)
+    const before = await storedKeys()
+    expect((await call(PARTNER, 'PUT', `/api/items/${id}/photo`, png(), 'image/png')).status).toBe(404)
+    expect(await storedKeys()).toEqual(before)
+    expect((await call(OWNER, 'GET', `/api/items/${id}/photo`)).status).toBe(200)
+  })
+})
+
+describe('trashed items (M1)', () => {
+  it('answer 404 on GET and PUT', async () => {
+    const id = await createItem(OWNER)
+    await call(OWNER, 'PUT', `/api/items/${id}/photo`, jpeg(), 'image/jpeg')
+    await h.env.DB.prepare("UPDATE items SET deleted_at = '2026-03-01T00:00:00.000Z' WHERE id = ?1").bind(id).run()
+    expect((await call(OWNER, 'GET', `/api/items/${id}/photo`)).status).toBe(404)
+    expect((await call(OWNER, 'PUT', `/api/items/${id}/photo`, png(), 'image/png')).status).toBe(404)
+  })
+})
+
+describe('streamed size limit (F2)', () => {
+  async function callStream(headers: Record<string, string>, stream: ReadableStream<Uint8Array>): Promise<Response> {
+    const id = await createItem(OWNER)
+    const h2 = new Headers({ 'Content-Type': 'image/jpeg', 'Cf-Access-Jwt-Assertion': await tokens.sign({ email: OWNER }), ...headers })
+    const req = new Request(`https://spike.test/api/items/${id}/photo`, { method: 'PUT', headers: h2, body: stream, duplex: 'half' } as RequestInit)
+    const res = await worker.fetch(req, env, h.ctx)
+    await h.settle()
+    return res
+  }
+
+  function chunks(total: number, onPull?: () => void): ReadableStream<Uint8Array> {
+    const chunk = 1024 * 1024
+    let sent = 0
+    return new ReadableStream({
+      pull(controller) {
+        onPull?.()
+        if (sent >= total) return controller.close()
+        const size = Math.min(chunk, total - sent)
+        const bytes = new Uint8Array(size)
+        if (sent === 0) bytes.set([0xff, 0xd8, 0xff, 0xe0])
+        sent += size
+        controller.enqueue(bytes)
+      },
+    }, { highWaterMark: 0 })
+  }
+
+  it('an oversized Content-Length gives 413 without reading the body', async () => {
+    let pulls = 0
+    const res = await callStream({ 'Content-Length': String(MAX_PHOTO_BYTES + 1) }, chunks(1024, () => pulls++))
+    expect(res.status).toBe(413)
+    expect(pulls).toBe(0)
+    expect(await storedKeys()).toEqual([])
+  })
+
+  it('a streamed body over the limit with no Content-Length gives 413 and stores nothing', async () => {
+    const res = await callStream({}, chunks(MAX_PHOTO_BYTES + 1))
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'too_large' })
+    expect(await storedKeys()).toEqual([])
+  })
+
+  it('a valid streamed body under the limit succeeds', async () => {
+    const res = await callStream({}, chunks(3 * 1024 * 1024))
+    expect(res.status).toBe(201)
+    expect(await storedKeys()).toHaveLength(1)
+  })
+})
+
+describe('races and failures during upload (M1, M2)', () => {
+  /** Runs `during` right after the R2 put of the upload under test, before its D1 update. */
+  function envWithHook(during: () => Promise<void>): Env {
+    const real = h.env.COVERS
+    let fired = false
+    const covers = {
+      put: async (...args: Parameters<R2Bucket['put']>) => {
+        const stored = await real.put(...args)
+        if (!fired) {
+          fired = true
+          await during()
+        }
+        return stored
+      },
+      get: real.get.bind(real),
+      delete: real.delete.bind(real),
+      list: real.list.bind(real),
+    } as unknown as R2Bucket
+    return { ...env, COVERS: covers }
+  }
+
+  async function putWith(e: Env, email: string, id: string, body: Uint8Array<ArrayBuffer>, type: string) {
+    const headers = new Headers({ 'Content-Type': type, 'Cf-Access-Jwt-Assertion': await tokens.sign({ email }) })
+    return worker.fetch(new Request(`https://spike.test/api/items/${id}/photo`, { method: 'PUT', headers, body }), e, h.ctx)
+  }
+
+  it('two concurrent uploads: the loser gets 409 and only the winner object remains', async () => {
+    const id = await createItem(OWNER)
+    let winnerStatus = 0
+    const e = envWithHook(async () => {
+      winnerStatus = (await putWith(env, OWNER, id, png(), 'image/png')).status
+    })
+    const loser = await putWith(e, OWNER, id, jpeg(), 'image/jpeg')
+    await h.settle()
+    expect(winnerStatus).toBe(201)
+    expect(loser.status).toBe(409)
+    expect(await loser.json()).toEqual({ error: 'conflict' })
+    const keys = await storedKeys()
+    expect(keys).toHaveLength(1)
+    expect(keys[0]).toMatch(/\.png$/)
+    expect((await call(OWNER, 'GET', `/api/items/${id}/photo`)).headers.get('Content-Type')).toBe('image/png')
+  })
+
+  it('an item trashed mid-upload gives 409 and the new object is deleted', async () => {
+    const id = await createItem(OWNER)
+    const e = envWithHook(async () => {
+      await h.env.DB.prepare("UPDATE items SET deleted_at = '2026-03-01T00:00:00.000Z' WHERE id = ?1").bind(id).run()
+    })
+    const res = await putWith(e, OWNER, id, jpeg(), 'image/jpeg')
+    await h.settle()
+    expect(res.status).toBe(409)
+    expect(await storedKeys()).toEqual([])
+  })
+
+  it('a failing D1 update deletes the new object and surfaces as an error', async () => {
+    const id = await createItem(OWNER)
+    await h.env.DB.exec('CREATE TRIGGER boom BEFORE UPDATE OF photo_key ON items BEGIN SELECT RAISE(ABORT, \'boom\'); END')
+    try {
+      await expect(putWith(env, OWNER, id, jpeg(), 'image/jpeg')).rejects.toThrow()
+      await h.settle()
+      expect(await storedKeys()).toEqual([])
+    } finally {
+      await h.env.DB.exec('DROP TRIGGER boom')
+    }
   })
 })
 
