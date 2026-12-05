@@ -98,12 +98,15 @@ Optional near-10 MB upload: `curl -X PUT -H 'Content-Type: image/jpeg' --cookie 
 | Opening `/api/items/<id>/photo` while signed in as a second allowed email (if you add one) → 404 | |
 
 ## Decision
-- Access + installed PWA acceptable? (yes / no / with changes):
-- D1 batches give the atomicity we need? (yes / no):
-- Free-plan CPU headroom (worst warm ms vs 10 ms):
-- R2 covers through the Worker OK? (yes / no):
-- **Go / no-go for the Cloudflare switch**, and anything the PRD/plan rewrite must change:
-
+- Access + installed PWA acceptable? **Yes, with one change to consider.** Sign-in, expiry and re-sign-in all stay inside the installed app. But every expiry costs a 1–2 minute wait for the PIN email, so the real app should use a longer Access session than the 15 minutes used for testing (for example 1–7 days).
+- D1 batches give the atomicity we need? **Yes.** A failure injected at every position leaves every row unchanged (local D1), and the real D1 returns the `CHECK constraint failed: ok = 1` text that `isGuardFailure` relies on.
+- Free-plan CPU headroom: **Enough.** Warm requests take 0–5 ms. A photo PUT peaked at 11 ms once, as the cold first request after a deploy, and still ended `ok`. Keep an eye on it. If it becomes a problem, stream the upload straight to R2 or move to Workers Paid ($5/month).
+- R2 covers through the Worker OK? **Yes**, on desktop. The iPhone camera (HEIC) and library uploads are not yet recorded.
+- **Go / no-go: Go**, provided the iPhone camera upload works. The stack costs $0/month, against about $25–45/month for Supabase Pro. What follows from it:
+  - PR #2 (Phase 0) needs Tasks 3, 7 and 8 reworked for Cloudflare.
+  - The PRD and the Phase 1 plan must be rewritten for Workers, D1, R2 and Access.
+  - Choose a production Access session length.
+  - Deploying from GitHub is deferred until after this decision.
 Notes for the decision, so the go/no-go doesn't overclaim:
 - `move_item` (design §6.4) was not spiked. It is a single-statement update, or is planned for Phase 1/2.
 - §6.2 (Access on `*.pages.dev`) is answered by choosing Workers static assets on workers.dev. pages.dev was not tested.
