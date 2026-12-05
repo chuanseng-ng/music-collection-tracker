@@ -16,6 +16,7 @@
     {
       "binding": "DB",
       "database_name": "music-collection-tracker-spike",
+      "database_id": "b3c4ea9d-f643-4f77-8e2d-4d30373f0e59",
       "migrations_dir": "migrations"
     }
   ],
