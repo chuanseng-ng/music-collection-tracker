@@ -31,4 +31,22 @@ describe('lookupReleases', () => {
     invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
     await expect(lookupReleases({ barcode: '123' })).rejects.toThrow('Invalid barcode')
   })
+
+  it.each([
+    [503, 'MusicBrainz is busy. Try again in a moment.'],
+    [405, 'Method not allowed'],
+    [429, 'Too many lookups'],
+  ])('surfaces the server message on a %i response', async (status, message) => {
+    const context = new Response(JSON.stringify({ error: message }), { status })
+    invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(message)
+  })
+
+  it.each([500, 502])('uses the generic message on a %i response', async (status) => {
+    const context = new Response(JSON.stringify({ error: 'MusicBrainz error 500' }), { status })
+    invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(
+      'Lookup failed. Check your connection, or enter the details manually.',
+    )
+  })
 })

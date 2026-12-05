@@ -13,6 +13,7 @@ export default mergeConfig(
       include: [
         'src/**/*.test.{ts,tsx}',
         'supabase/functions/_shared/**/*.test.ts',
+        'supabase/functions/*/handler.test.ts',
         'workers/**/*.test.ts',
       ],
       env: {

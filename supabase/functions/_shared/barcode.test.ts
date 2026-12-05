@@ -79,4 +79,24 @@ describe('normalizeDetected', () => {
   it('returns null for an invalid UPC-E', () => {
     expect(normalizeDetected('01234566', 'upc_e')).toBeNull()
   })
+  it('does not reinterpret an invalid 8-digit UPC-E as EAN-8', () => {
+    // Number system 2 is not UPC-E, but 21234569 has a valid EAN-8 check digit.
+    expect(normalizeBarcode('21234569')).toEqual({ code: '21234569', kind: 'EAN-8' })
+    expect(normalizeDetected('21234569', 'upc_e')).toBeNull()
+  })
+  it('accepts a UPC-E read the decoder already expanded to UPC-A or EAN-13', () => {
+    expect(normalizeDetected('012345000065', 'upc_e')).toBe('012345000065')
+    expect(normalizeDetected('0 12345 00006 5', 'UPC-E')).toBe('012345000065')
+    expect(normalizeDetected('0012345000065', 'upc_e')).toBe('0012345000065')
+    expect(normalizeDetected('012345000066', 'upc_e')).toBeNull()
+  })
+  it('expands a bare 6-digit UPC-E body as number system 0 with a computed check digit', () => {
+    expect(normalizeDetected('123456', 'upc_e')).toBe('012345000065')
+    expect(normalizeDetected('123455', 'upc_e')).toBe('012345000058')
+    expect(normalizeDetected('123450', 'upc_e')).toBe('012000003455')
+  })
+  it('rejects other UPC-E lengths', () => {
+    expect(normalizeDetected('1234565', 'upc_e')).toBeNull()
+    expect(normalizeDetected('12345', 'upc_e')).toBeNull()
+  })
 })
