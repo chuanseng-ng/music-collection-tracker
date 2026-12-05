@@ -77,13 +77,14 @@ docs/spikes/phase-0-results.md           Real-device results (filled in during T
 
 **Files:**
 - Create (via create-vite, then edited): `package.json`, `vite.config.ts`, `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json`, `index.html`, `.oxlintrc.json`, `.gitignore`, `src/main.tsx`
-- Create: `vitest.config.ts`, `src/test/setup.ts`, `src/app/smoke.test.ts`, `.nvmrc`, `LICENSE`, `README.md`, `.github/workflows/ci.yml`
+- Create: `vitest.config.ts`, `src/test/setup.ts`, `src/app/smoke.test.ts`, `.nvmrc`, `.github/workflows/ci.yml`
+- Modify: `README.md` (already on `main` from the initial commit; `LICENSE` is also already there and stays unchanged)
 - Delete: `src/App.tsx`, `src/App.css`, `src/assets/`, `public/vite.svg` (whatever the template generated that isn't listed above)
 
 **Interfaces:**
 - Produces: npm scripts `dev`, `build`, `typecheck`, `lint`, `test`, `test:watch`; Vitest config other tasks add tests to.
 
-- [ ] **Step 1: Generate the template in a temp folder and copy it in** (the repo already has `docs/`, so don't scaffold into `.`)
+- [ ] **Step 1: Generate the template in a temp folder and copy it in** (the repo already has `docs/`, `README.md` and `LICENSE`, so don't scaffold into `.`; `cp -n` keeps the existing files)
 
 ```bash
 npm create vite@9.4.0 app-tmp -- --template react-ts --no-interactive
@@ -202,31 +203,7 @@ Also delete the `import './index.css'` line if the template added one, and delet
 22
 ```
 
-- [ ] **Step 11: Create `LICENSE`** (MIT)
-
-```
-MIT License
-
-Copyright (c) 2026 chuanseng-ng
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+- [ ] **Step 11: Check `LICENSE`.** It already exists from the initial commit on `main` (MIT, "Copyright (c) 2026 chuanseng-ng"). Run `head -3 LICENSE` and expect `MIT License`. Don't recreate it.
 
 - [ ] **Step 12: Make sure `.gitignore` covers env files.** Append:
 
@@ -240,7 +217,7 @@ supabase/.temp
 .wrangler
 ```
 
-- [ ] **Step 13: Create `README.md`**
+- [ ] **Step 13: Replace `README.md`** (overwrites the short initial-commit version)
 
 ````markdown
 # Music Collection Tracker
