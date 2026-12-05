@@ -2,11 +2,10 @@ import type { RouteObject } from 'react-router'
 import { AddPage } from '../pages/AddPage'
 import { CollectionPage } from '../pages/CollectionPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
-import { LookupSpikePage } from '../pages/spike/LookupSpikePage'
-import { PhotoSpikePage } from '../pages/spike/PhotoSpikePage'
-import { ScanSpikePage } from '../pages/spike/ScanSpikePage'
 import { AppShell } from './AppShell'
 
+// Spike pages pull in zxing, supabase-js and the image libraries, so they load on demand
+// (react-router `lazy`) to keep them out of the main chunk.
 export const routes: RouteObject[] = [
   {
     path: '/',
@@ -14,9 +13,18 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <CollectionPage /> },
       { path: 'add', element: <AddPage /> },
-      { path: 'spike/scan', element: <ScanSpikePage /> },
-      { path: 'spike/photo', element: <PhotoSpikePage /> },
-      { path: 'spike/lookup', element: <LookupSpikePage /> },
+      {
+        path: 'spike/scan',
+        lazy: async () => ({ Component: (await import('../pages/spike/ScanSpikePage')).ScanSpikePage }),
+      },
+      {
+        path: 'spike/photo',
+        lazy: async () => ({ Component: (await import('../pages/spike/PhotoSpikePage')).PhotoSpikePage }),
+      },
+      {
+        path: 'spike/lookup',
+        lazy: async () => ({ Component: (await import('../pages/spike/LookupSpikePage')).LookupSpikePage }),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
