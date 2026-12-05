@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorker, type Worker } from '../src/app'
 import type { Env } from '../src/env'
 import { leaveHousehold } from '../src/households'
@@ -342,11 +342,14 @@ describe('races and failures during upload (M1, M2)', () => {
     expect(await storedKeys()).toEqual([])
   })
 
-  it('a failing D1 update deletes the new object and surfaces as an error', async () => {
+  it('a failing D1 update deletes the new object and surfaces as a JSON 500', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const id = await createItem(OWNER)
     await h.env.DB.exec('CREATE TRIGGER boom BEFORE UPDATE OF photo_key ON items BEGIN SELECT RAISE(ABORT, \'boom\'); END')
     try {
-      await expect(putWith(env, OWNER, id, jpeg(), 'image/jpeg')).rejects.toThrow()
+      const res = await putWith(env, OWNER, id, jpeg(), 'image/jpeg')
+      expect(res.status).toBe(500)
+      expect(await res.json()).toEqual({ error: 'internal' })
       await h.settle()
       expect(await storedKeys()).toEqual([])
     } finally {

@@ -57,6 +57,18 @@ async function authenticate(request: Request, env: Env, deps: WorkerDeps): Promi
   return { userId: await ensureUser(env.DB, result.email), email: result.email }
 }
 
+/**
+ * Blocks cross-site requests that change data. Browsers send Sec-Fetch-Site on every request;
+ * without it (old clients, curl) fall back to comparing Origin, and allow when neither is present.
+ */
+function isAllowedWrite(request: Request): boolean {
+  if (request.method === 'GET' || request.method === 'HEAD') return true
+  const site = request.headers.get('Sec-Fetch-Site')
+  if (site !== null) return site === 'same-origin' || site === 'none'
+  const origin = request.headers.get('Origin')
+  return origin === null || origin === new URL(request.url).origin
+}
+
 export function createWorker(deps: WorkerDeps): Worker {
   return {
     async fetch(request, env, ctx) {
@@ -70,9 +82,17 @@ export function createWorker(deps: WorkerDeps): Worker {
       const hit = matches.find((m) => m.route.method === request.method)
       if (!hit?.match) return errorJson(405, 'method_not_allowed')
 
-      const caller = await authenticate(request, env, deps)
-      if (caller instanceof Response) return caller
-      return hit.route.handle({ request, env, ctx, caller, params: { ...hit.match.groups } })
+      if (!isAllowedWrite(request)) return errorJson(403, 'forbidden_origin')
+
+      try {
+        const caller = await authenticate(request, env, deps)
+        if (caller instanceof Response) return caller
+        return await hit.route.handle({ request, env, ctx, caller, params: { ...hit.match.groups } })
+      } catch (error) {
+        // Only the path and message are logged: never tokens or emails.
+        console.error('unhandled', { path: pathname, message: error instanceof Error ? error.message : String(error) })
+        return errorJson(500, 'internal')
+      }
     },
   }
 }
