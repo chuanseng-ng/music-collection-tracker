@@ -1310,8 +1310,8 @@ git commit -m "feat(spike): barcode validation, native/zxing decoder and scanner
 - [ ] **Step 1: Write the failing test `src/features/photos/prepareImage.test.ts`**
 
 ```ts
-import { describe, expect, it, vi } from 'vitest'
-import { COMPRESSION_LIB_URL, COVER_MAX_PX, hasExif, isHeicHeader, prepareCoverImage, validateImageInput } from './prepareImage'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { compressionLibUrl, COVER_MAX_PX, hasExif, isHeicHeader, prepareCoverImage, validateImageInput } from './prepareImage'
 import type { PrepareDeps } from './prepareImage'
 
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0))
@@ -1398,7 +1398,7 @@ describe('prepareCoverImage', () => {
     const deps = fakeDeps()
     await prepareCoverImage(new File([jpegWithExif()], 'x.jpg', { type: 'image/jpeg' }), deps)
     const options = vi.mocked(deps.compress).mock.calls[0][1]
-    expect(options.libURL).toBe(COMPRESSION_LIB_URL)
+    expect(options.libURL).toBe(compressionLibUrl())
     expect(options.libURL).toMatch(/browser-image-compression/)
     expect(options.libURL).not.toMatch(/jsdelivr|unpkg|cdn/i)
     // Absolute and same-origin: importScripts() inside the library's blob: worker cannot resolve a relative path.
@@ -1418,6 +1418,18 @@ describe('prepareCoverImage', () => {
     ).rejects.toThrow(/JPEG, PNG, WebP or HEIC/)
   })
 })
+
+describe('module import', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('does not touch the DOM until a cover is prepared (libURL is resolved lazily)', async () => {
+    vi.resetModules()
+    vi.stubGlobal('document', undefined)
+    await expect(import('./prepareImage')).resolves.toHaveProperty('prepareCoverImage')
+  })
+})
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -1430,10 +1442,16 @@ Expected: FAIL: cannot resolve `./prepareImage`.
 ```ts
 // Self-hosted copy of the library's UMD build. With useWebWorker the library importScripts()
 // this inside its blob: worker; without libURL it would fetch it from cdn.jsdelivr.net.
-import compressionLibUrl from 'browser-image-compression/dist/browser-image-compression.js?url'
+import compressionLibAsset from 'browser-image-compression/dist/browser-image-compression.js?url'
 
-// Made absolute because a blob: worker cannot resolve a root-relative URL.
-export const COMPRESSION_LIB_URL: string = new URL(compressionLibUrl, document.baseURI).href
+/**
+ * Absolute URL of the bundled worker script. Absolute because a blob: worker cannot resolve a
+ * root-relative URL; computed on use so importing this module never touches the DOM.
+ */
+export function compressionLibUrl(): string {
+  return new URL(compressionLibAsset, document.baseURI).href
+}
+
 export const COVER_MAX_PX = 1600
 export const MAX_INPUT_BYTES = 25 * 1024 * 1024
 
@@ -1519,7 +1537,7 @@ export async function prepareCoverImage(file: File, deps: PrepareDeps = defaultD
     fileType: 'image/jpeg',
     useWebWorker: true,
     preserveExif: false,
-    libURL: COMPRESSION_LIB_URL,
+    libURL: compressionLibUrl(),
   })
   return new File([compressed], 'cover.jpg', { type: 'image/jpeg' })
 }
@@ -1528,9 +1546,9 @@ export async function prepareCoverImage(file: File, deps: PrepareDeps = defaultD
 - [ ] **Step 4: Run the test**
 
 Run: `npx vitest run src/features/photos/prepareImage.test.ts`
-Expected: PASS, 12 tests.
+Expected: PASS, 13 tests.
 
-With `useWebWorker: true`, browser-image-compression runs in a `blob:` worker that `importScripts()` its own UMD build, by default from `cdn.jsdelivr.net`. That would break "no third-party requests", so `libURL` points at the copy Vite bundles (`?url` import), made absolute because a `blob:` worker can't resolve a root-relative URL. After `npm run build`, `dist/assets/` holds a `browser-image-compression-*.js` asset; the jsdelivr string left in the library code is only its unused default.
+With `useWebWorker: true`, browser-image-compression runs in a `blob:` worker that `importScripts()` its own UMD build, by default from `cdn.jsdelivr.net`. That would break "no third-party requests", so `libURL` points at the copy Vite bundles (`?url` import), made absolute because a `blob:` worker can't resolve a root-relative URL. `compressionLibUrl()` resolves it when a cover is prepared, not at import, so importing the module never touches `document`. After `npm run build`, `dist/assets/` holds a `browser-image-compression-*.js` asset; the jsdelivr string left in the library code is only its unused default.
 
 - [ ] **Step 5: Create `src/pages/spike/PhotoSpikePage.tsx`** (shows before/after so EXIF removal and rotation can be checked on real phones)
 
@@ -2142,7 +2160,8 @@ Add `handler.test.ts` next to the handler (it fakes `fetch` and `throttle`: pref
         with:
           deno-version: v2.x
       # Type-checks each Edge Function entry (and everything it imports) under Deno.
-      - run: deno check supabase/functions/*/index.ts
+      # The root package.json puts Deno in manual node_modules mode; =auto lets it fetch npm: imports itself.
+      - run: deno check --node-modules-dir=auto supabase/functions/*/index.ts
 ```
 
 Imports between function files are relative and keep the `.ts` extension, so they resolve under both Deno and Vite. `supabase/functions/README.md` records the `_shared` (runtime-neutral) vs `_deno` (Deno-only) rule.
