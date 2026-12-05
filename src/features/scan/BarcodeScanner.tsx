@@ -1,10 +1,14 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { normalizeBarcode } from '../../../supabase/functions/_shared/barcode.ts'
+import { normalizeBarcode, normalizeDetected } from '../../../supabase/functions/_shared/barcode.ts'
 import { createDecoder, pickDecoderKind } from './decoder'
-import type { BarcodeDecoder, DetectorGlobal } from './decoder'
+import type { BarcodeDecoder, DecodedSymbol, DetectorGlobal } from './decoder'
 
 type Status = 'starting' | 'scanning' | 'unavailable'
+
+function loadDecoder(): Promise<BarcodeDecoder> {
+  return pickDecoderKind(globalThis as DetectorGlobal).then(createDecoder)
+}
 
 type Props = { onDetected: (code: string) => void }
 
@@ -12,10 +16,10 @@ function stopStream(stream: MediaStream) {
   for (const track of stream.getTracks()) track.stop()
 }
 
-function firstValid(codes: string[]): string | null {
-  for (const raw of codes) {
-    const hit = normalizeBarcode(raw)
-    if (hit) return hit.code
+function firstValid(symbols: DecodedSymbol[]): string | null {
+  for (const { text, format } of symbols) {
+    const code = normalizeDetected(text, format)
+    if (code) return code
   }
   return null
 }
@@ -26,8 +30,12 @@ async function decodeImageFile(file: File, decoder: BarcodeDecoder): Promise<str
   canvas.width = bitmap.width
   canvas.height = bitmap.height
   const ctx = canvas.getContext('2d')
-  if (!ctx) return null
+  if (!ctx) {
+    bitmap.close()
+    return null
+  }
   ctx.drawImage(bitmap, 0, 0)
+  bitmap.close()
   return firstValid(await decoder.decode(ctx.getImageData(0, 0, canvas.width, canvas.height)))
 }
 
@@ -36,7 +44,25 @@ export function BarcodeScanner({ onDetected }: Props) {
   const [status, setStatus] = useState<Status>('starting')
   const [manual, setManual] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [reading, setReading] = useState(false)
+  const decoderRef = useRef<Promise<BarcodeDecoder> | null>(null)
+  const mountedRef = useRef(true)
   const handleDetected = useEffectEvent((code: string) => onDetected(code))
+
+  function getDecoder(): Promise<BarcodeDecoder> {
+    const p = (decoderRef.current ??= loadDecoder())
+    p.catch(() => {
+      if (decoderRef.current === p) decoderRef.current = null
+    })
+    return p
+  }
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -58,33 +84,53 @@ export function BarcodeScanner({ onDetected }: Props) {
           return
         }
         const video = videoRef.current
-        if (!video) return
+        if (!video) {
+          stopStream(stream)
+          setStatus('unavailable')
+          return
+        }
         video.srcObject = stream
         await video.play()
-        const decoder = await createDecoder(await pickDecoderKind(globalThis as DetectorGlobal))
+        const decoder = await getDecoder()
+        if (cancelled) return
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
         if (!ctx) throw new Error('No 2D canvas')
         setStatus('scanning')
 
+        const fail = () => {
+          cancelled = true
+          if (timer !== undefined) clearTimeout(timer)
+          if (stream) stopStream(stream)
+          setStatus('unavailable')
+        }
+
         const tick = async () => {
           if (cancelled) return
-          if (video.videoWidth > 0) {
-            canvas.width = video.videoWidth
-            canvas.height = video.videoHeight
-            ctx.drawImage(video, 0, 0)
-            const code = firstValid(await decoder.decode(ctx.getImageData(0, 0, canvas.width, canvas.height)))
-            if (code) {
-              cancelled = true
-              if (stream) stopStream(stream)
-              handleDetected(code)
-              return
+          try {
+            if (video.videoWidth > 0) {
+              canvas.width = video.videoWidth
+              canvas.height = video.videoHeight
+              ctx.drawImage(video, 0, 0)
+              const symbols = await decoder.decode(ctx.getImageData(0, 0, canvas.width, canvas.height))
+              if (cancelled) return
+              const code = firstValid(symbols)
+              if (code) {
+                cancelled = true
+                if (stream) stopStream(stream)
+                handleDetected(code)
+                return
+              }
             }
+          } catch {
+            if (!cancelled) fail()
+            return
           }
           timer = window.setTimeout(tick, 250)
         }
         void tick()
       } catch {
+        if (stream) stopStream(stream)
         if (!cancelled) setStatus('unavailable')
       }
     }
@@ -111,13 +157,17 @@ export function BarcodeScanner({ onDetected }: Props) {
   async function onPhoto(file: File | undefined) {
     if (!file) return
     setError(null)
+    setReading(true)
     try {
-      const decoder = await createDecoder(await pickDecoderKind(globalThis as DetectorGlobal))
+      const decoder = await getDecoder()
       const code = await decodeImageFile(file, decoder)
+      if (!mountedRef.current) return
       if (code) onDetected(code)
       else setError("Couldn't read a barcode in that photo. Try a closer, sharper shot, or type the digits.")
     } catch {
-      setError("Couldn't read that photo. Try another one, or type the digits.")
+      if (mountedRef.current) setError("Couldn't read that photo. Try another one, or type the digits.")
+    } finally {
+      if (mountedRef.current) setReading(false)
     }
   }
 
@@ -144,9 +194,18 @@ export function BarcodeScanner({ onDetected }: Props) {
           type="file"
           accept="image/*"
           aria-label="Photo of the barcode"
-          onChange={(e) => void onPhoto(e.target.files?.[0])}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            void onPhoto(file)
+          }}
         />
       </label>
+      {reading && (
+        <p role="status" aria-live="polite">
+          Reading photo…
+        </p>
+      )}
 
       <form onSubmit={submitManual} className="flex flex-wrap items-end gap-2">
         <label className="block">

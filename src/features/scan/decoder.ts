@@ -1,10 +1,13 @@
 export type DecoderKind = 'native' | 'zxing'
 
+/** `format` is the decoder's own name for the symbology (e.g. 'upc_e' or 'UPC-E'). */
+export type DecodedSymbol = { text: string; format: string }
+
 export interface BarcodeDecoder {
-  decode(image: ImageData): Promise<string[]>
+  decode(image: ImageData): Promise<DecodedSymbol[]>
 }
 
-type NativeDetectorInstance = { detect(image: ImageData): Promise<Array<{ rawValue: string }>> }
+type NativeDetectorInstance = { detect(image: ImageData): Promise<Array<{ rawValue: string; format: string }>> }
 type NativeDetectorCtor = {
   new (options: { formats: string[] }): NativeDetectorInstance
   getSupportedFormats(): Promise<string[]>
@@ -32,7 +35,7 @@ export async function createDecoder(kind: DecoderKind): Promise<BarcodeDecoder> 
     return {
       async decode(image) {
         const results = await detector.detect(image)
-        return results.map((r) => r.rawValue)
+        return results.map((r) => ({ text: r.rawValue, format: r.format }))
       },
     }
   }
@@ -52,7 +55,7 @@ export async function createDecoder(kind: DecoderKind): Promise<BarcodeDecoder> 
         tryHarder: true,
         maxNumberOfSymbols: 1,
       })
-      return results.filter((r) => r.isValid).map((r) => r.text)
+      return results.filter((r) => r.isValid).map((r) => ({ text: r.text, format: r.format }))
     },
   }
 }
