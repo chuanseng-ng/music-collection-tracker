@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { routes } from './routes'
 
 function renderAt(path: string) {
@@ -34,6 +34,18 @@ describe('AppShell', () => {
   ])('lazy-loads the spike page at %s', async (path, heading) => {
     renderAt(path)
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
+  })
+
+  it('shows a loading message, not a blank page, while a lazy route loads on first visit', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      renderAt('/spike/scan')
+      expect(screen.getByRole('status')).toHaveTextContent('Loading…')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Spike: barcode scanning' })).toBeInTheDocument()
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('keeps the spike pages out of the main chunk (lazy routes)', () => {
