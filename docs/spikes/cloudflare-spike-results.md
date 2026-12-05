@@ -5,6 +5,16 @@ Plan: `docs/superpowers/plans/2026-12-05-cloudflare-spike.md`.
 
 Test URL: https://music-collection-tracker-spike.<your-subdomain>.workers.dev/spike/cloudflare
 Access session duration used for the test: 15 minutes
+Global session timeout used for the test: 15 minutes
+
+Expiry test setup (do both, or the test proves nothing):
+- Set the Access application's **Session Duration** to 15 minutes.
+- Also set Zero Trust → Settings → Authentication → **Global session timeout** to 15 minutes. The default (24 h) silently re-issues app tokens through `<team>.cloudflareaccess.com` without asking for a PIN.
+- An iOS standalone (home-screen) app has its own cookie jar, separate from Safari: sign in inside the installed app.
+
+Team domain format: `ACCESS_TEAM_DOMAIN` must be `https://<team>.cloudflareaccess.com`, with `https://` and no trailing slash. Otherwise the API fails closed with `access_not_configured`.
+
+Troubleshooting: a "rejected your sign-in" message right after the PIN means the Worker rejected the token. Check Workers Logs for `access_auth_failed` (the reason/claim tells you whether AUD or team domain is wrong).
 
 ## Setup checks
 | Check | Result |
@@ -16,6 +26,8 @@ Access session duration used for the test: 15 minutes
 | Access enabled on the workers.dev route; policy = your email only; login method = One-time PIN | |
 | After setting the vars and redeploying: a private window shows the Access PIN page, not the app | |
 | `/api/me` without Access (e.g. `curl https://…workers.dev/api/me`) is blocked by Access (redirect/403), never reaches the app | |
+| Right after enabling Access: `curl -sI https://<url>/api/me` gives an Access redirect (302) or a 403 | |
+| Real D1 guard text: `npx wrangler d1 execute music-collection-tracker-spike --remote --command "INSERT INTO batch_guard (ok) SELECT 0"` fails. Record the error and confirm it contains `CHECK constraint failed: ok = 1` (`isGuardFailure` in `workers/api/src/batchGuard.ts` depends on that text) | |
 | Any dashboard label that differed from the plan | |
 
 ## 1. Access sign-in and the installed iPhone PWA
@@ -34,6 +46,8 @@ Access session duration used for the test: 15 minutes
 | **Offline**, session expired: what is shown? | | | |
 | Session expiry with a cover already showing: reload the image (pull to refresh, or open it in a new tab). Does it show a broken image or the "Sign in again" state? The page has no image error handler yet. | | | |
 | Back online after expiry: does the app recover with one sign-in? | | | |
+| After the app session expired: was a PIN requested, or was it a silent re-auth through `<team>.cloudflareaccess.com`? | | | |
+| Rejected-sign-in message right after the PIN? (Means the Worker rejected the token: see Workers Logs `access_auth_failed`.) | | | |
 | Android Chrome (optional): install + expiry behave the same? | | | |
 
 ## PIN emails
@@ -67,6 +81,9 @@ How to read it:
 | `PUT /api/items/:id/photo` (~300 KB JPEG) | | | | |
 | `GET /api/items/:id/photo` | | | | |
 | Static asset (e.g. `/`): Worker not invoked? (`run_worker_first` only for `/api/*`) | | | | |
+| (Optional) `PUT` of a near-10 MB JPEG (see below) | | | | |
+
+Optional near-10 MB upload: `curl -X PUT -H 'Content-Type: image/jpeg' --cookie 'CF_Authorization=<cookie from the browser>' --data-binary @big.jpg https://<url>/api/items/<id>/photo`. Copy the `CF_Authorization` cookie from a desktop browser (DevTools → Application/Storage → Cookies) or from Safari's Web Inspector (Storage → Cookies) while signed in. Treat it like a password: don't paste it anywhere or commit it. `<id>` is the "Test item" id shown on the page. Use a real JPEG close to 10 MB.
 
 ## 4. Photo upload and view via R2
 | Case | Result |
@@ -85,3 +102,9 @@ How to read it:
 - Free-plan CPU headroom (worst warm ms vs 10 ms):
 - R2 covers through the Worker OK? (yes / no):
 - **Go / no-go for the Cloudflare switch**, and anything the PRD/plan rewrite must change:
+
+Notes for the decision, so the go/no-go doesn't overclaim:
+- `move_item` (design §6.4) was not spiked. It is a single-statement update, or is planned for Phase 1/2.
+- §6.2 (Access on `*.pages.dev`) is answered by choosing Workers static assets on workers.dev. pages.dev was not tested.
+- §6.1's offline browsing from Dexie with sync waiting is not testable yet: there is no service worker or Dexie in the spike.
+- Logged, not fixed: revoked users can still see cached covers for up to 24 h (`private, max-age=86400`). Treat this as a Phase 2 permission-design item.

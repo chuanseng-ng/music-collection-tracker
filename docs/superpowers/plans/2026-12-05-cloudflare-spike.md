@@ -2164,7 +2164,7 @@ Run: `npx vitest run --project worker photos`
 Expected: PASS, `Tests  14 passed (14)`.
 
 Then run each command and check its output:
-- `npm run test:worker`: `Test Files  5 passed (5)`, `Tests  47 passed (47)`.
+- `npm run test:worker`: all worker test files and tests pass (no failures).
 - `npm run typecheck`: exit 0.
 - `npm run lint`: exit 0.
 
@@ -2772,7 +2772,7 @@ Run: `npx vitest run --project web cloudflare pwa AppShell`
 Expected: PASS for all four files.
 
 Then run each command and check its output:
-- `npm test`: `Test Files  21 passed (21)` and `Tests  197 passed (197)` (150 web + 47 worker).
+- `npm test`: all test files and tests pass (web and worker projects).
 - `npm run typecheck`: exit 0.
 - `npm run lint`: exit 0.
 - `npm run build`: `dist/` contains `index.html`, `manifest.webmanifest` and `icons/` with the three PNGs.
@@ -2966,6 +2966,12 @@ Expected: a table showing `0001_spike_schema.sql │ ✅`.
   2. Run `npx wrangler r2 bucket create covers`.
   3. In the dashboard, open **R2** → `covers` → **Settings**. Leave **Public access** disabled (no `r2.dev` URL and no custom domain).
 
+- [ ] **Step 4b 👤: Create the Zero Trust team and add the One-time PIN login method**
+  1. **Zero Trust team.** In the dashboard, open **Zero Trust**. If asked, choose a team name and the **Free** plan. Your team domain is `https://<team-name>.cloudflareaccess.com`. It is shown under Zero Trust → **Settings** ("Team domain" / "Custom Pages").
+  2. **Login method.** Zero Trust → **Settings** → **Authentication** → **Login methods** → **Add new** → **One-time PIN**.
+
+  Doing this before the first deploy means Access can be switched on straight after it (Step 6), so the Worker is publicly reachable for as short a time as possible.
+
 - [ ] **Step 5 👤: First deploy (before Access)**
 
 Run `npm run cf:deploy`.
@@ -2978,14 +2984,16 @@ Check:
 The Worker is publicly reachable only until Step 6. The API refuses everything except health while the vars are empty.
 
 - [ ] **Step 6 👤 + agent: Turn on Cloudflare Access (one-time PIN) and point the Worker at it**
-  1. **Zero Trust team.** In the dashboard, open **Zero Trust**. If asked, choose a team name and the **Free** plan. Your team domain is `https://<team-name>.cloudflareaccess.com`. It is shown under Zero Trust → **Settings** ("Team domain" / "Custom Pages").
-  2. **Login method.** Zero Trust → **Settings** → **Authentication** → **Login methods** → **Add new** → **One-time PIN**.
-  3. **Protect the workers.dev URL.** Go to Workers & Pages → `music-collection-tracker-spike` → **Settings** → **Domains & Routes** → the `workers.dev` row → **Enable Cloudflare Access**. Then open **Manage Cloudflare Access**, which opens the Access application, and:
+  1. **Protect the workers.dev URL.** Go to Workers & Pages → `music-collection-tracker-spike` → **Settings** → **Domains & Routes** → the `workers.dev` row → **Enable Cloudflare Access**. Then open **Manage Cloudflare Access**, which opens the Access application, and:
      - set the policy to **Allow**, *Include* → **Emails** → your email only, and remove any broader rule;
      - set the login methods to **One-time PIN** only;
      - set **Session Duration** to **15 minutes**, for the expiry test;
      - copy the **Application Audience (AUD) Tag**.
+  2. **Check it is protected, right away.** Run `curl -sI https://<url>/api/me`. Expected: an Access redirect (302) or a 403, never a response from the app.
+  3. **Global session timeout (for the expiry test).** Also set Zero Trust → **Settings** → **Authentication** → **Global session timeout** to **15 minutes**. The default global session is 24 h, and while it is valid Access silently re-issues app tokens through the team domain without asking for a PIN, so the expiry test would never trigger. Note that an iOS standalone (home-screen) app has its own cookie jar, separate from Safari: signing in in Safari does not sign in the installed app.
   4. **Agent:** put the two values in `workers/api/wrangler.jsonc` `vars` (see Q2) and commit:
+
+     `ACCESS_TEAM_DOMAIN` must be exactly `https://<team-name>.cloudflareaccess.com`: with `https://` and no trailing slash. Otherwise the API fails closed with `access_not_configured`.
 
      ```jsonc
        "vars": {
@@ -3006,7 +3014,7 @@ The Worker is publicly reachable only until Step 6. The API refuses everything e
      EOF
      ```
 
-     Expected: `Tests  47 passed (47)`. The tests use their own env values.
+     Expected: all tests pass. The tests use their own env values.
   5. **👤 Redeploy:** run `npm run cf:deploy`. Then open the URL in a private window. Expected: the Access PIN page. After entering the PIN, `/spike/cloudflare` shows `Signed in as <your email>`.
 
 - [ ] **Step 7 👤: Run the device tests and the CPU readout**
