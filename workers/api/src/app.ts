@@ -2,8 +2,8 @@ import type { JWTVerifyGetKey } from 'jose'
 import { isAccessConfigured, verifyAccessRequest } from './auth'
 import type { Env } from './env'
 import { errorJson, json } from './http'
-import { createSpikeItem } from './items'
 import { getPhoto, putPhoto } from './photos'
+import { createSpikeItem } from './spike/items'
 import { ensureUser } from './users'
 
 export type Worker = {

@@ -28,6 +28,31 @@ export function newPhotoKey(itemId: string, type: PhotoType): string {
   return `covers/${itemId}/${crypto.randomUUID()}.${EXTENSIONS[type]}`
 }
 
+/** Reads the body up to MAX_PHOTO_BYTES, cancelling as soon as it is exceeded. Null means too large. */
+async function readLimited(body: ReadableStream<Uint8Array> | null): Promise<Uint8Array | null> {
+  if (!body) return new Uint8Array(0)
+  const reader = body.getReader()
+  const parts: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > MAX_PHOTO_BYTES) {
+      await reader.cancel()
+      return null
+    }
+    parts.push(value)
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const part of parts) {
+    bytes.set(part, offset)
+    offset += part.byteLength
+  }
+  return bytes
+}
+
 /** PUT /api/items/:id/photo — raw image bytes in the body, Content-Type set to the image type. */
 export async function putPhoto({ request, env, ctx, caller, params }: RouteContext): Promise<Response> {
   const item = await findAccessibleItem(env.DB, params.id, caller.userId)
@@ -35,20 +60,29 @@ export async function putPhoto({ request, env, ctx, caller, params }: RouteConte
 
   const declared = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
   if (!isPhotoType(declared)) return errorJson(415, 'unsupported_type')
-  const length = Number(request.headers.get('Content-Length') ?? '0')
-  if (length > MAX_PHOTO_BYTES) return errorJson(413, 'too_large')
+  // A missing or invalid Content-Length is unknown; the streaming read below enforces the limit.
+  const length = Number(request.headers.get('Content-Length'))
+  if (Number.isFinite(length) && length > MAX_PHOTO_BYTES) return errorJson(413, 'too_large')
 
-  const bytes = new Uint8Array(await request.arrayBuffer())
-  if (bytes.byteLength > MAX_PHOTO_BYTES) return errorJson(413, 'too_large')
+  const bytes = await readLimited(request.body)
+  if (bytes === null) return errorJson(413, 'too_large')
   if (bytes.byteLength === 0 || sniffPhotoType(bytes) !== declared) return errorJson(415, 'unsupported_type')
 
   const key = newPhotoKey(item.id, declared)
   const stored = await env.COVERS.put(key, bytes, { httpMetadata: { contentType: declared } })
 
   // Only switch if nobody replaced the photo since we read it, so the old key is safe to delete.
-  const updated = await env.DB.prepare('UPDATE items SET photo_key = ?1 WHERE id = ?2 AND photo_key IS ?3')
-    .bind(key, item.id, item.photoKey)
-    .run()
+  let updated: D1Result
+  try {
+    updated = await env.DB.prepare(
+      'UPDATE items SET photo_key = ?1 WHERE id = ?2 AND photo_key IS ?3 AND deleted_at IS NULL',
+    )
+      .bind(key, item.id, item.photoKey)
+      .run()
+  } catch (error) {
+    await env.COVERS.delete(key)
+    throw error
+  }
   if (updated.meta.changes !== 1) {
     await env.COVERS.delete(key)
     return errorJson(409, 'conflict')
@@ -69,6 +103,8 @@ export async function getPhoto({ env, caller, params }: RouteContext): Promise<R
       'Cache-Control': PHOTO_CACHE_CONTROL,
       ETag: object.httpEtag,
       'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': 'inline',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
     },
   })
 }
