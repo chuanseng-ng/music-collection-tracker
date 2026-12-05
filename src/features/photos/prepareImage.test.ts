@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { COMPRESSION_LIB_URL, COVER_MAX_PX, hasExif, isHeicHeader, prepareCoverImage, validateImageInput } from './prepareImage'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { compressionLibUrl, COVER_MAX_PX, hasExif, isHeicHeader, prepareCoverImage, validateImageInput } from './prepareImage'
 import type { PrepareDeps } from './prepareImage'
 
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0))
@@ -86,7 +86,7 @@ describe('prepareCoverImage', () => {
     const deps = fakeDeps()
     await prepareCoverImage(new File([jpegWithExif()], 'x.jpg', { type: 'image/jpeg' }), deps)
     const options = vi.mocked(deps.compress).mock.calls[0][1]
-    expect(options.libURL).toBe(COMPRESSION_LIB_URL)
+    expect(options.libURL).toBe(compressionLibUrl())
     expect(options.libURL).toMatch(/browser-image-compression/)
     expect(options.libURL).not.toMatch(/jsdelivr|unpkg|cdn/i)
     // Absolute and same-origin: importScripts() inside the library's blob: worker cannot resolve a relative path.
@@ -104,5 +104,17 @@ describe('prepareCoverImage', () => {
     await expect(
       prepareCoverImage(new File(['x'], 'a.pdf', { type: 'application/pdf' }), fakeDeps()),
     ).rejects.toThrow(/JPEG, PNG, WebP or HEIC/)
+  })
+})
+
+describe('module import', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('does not touch the DOM until a cover is prepared (libURL is resolved lazily)', async () => {
+    vi.resetModules()
+    vi.stubGlobal('document', undefined)
+    await expect(import('./prepareImage')).resolves.toHaveProperty('prepareCoverImage')
   })
 })
