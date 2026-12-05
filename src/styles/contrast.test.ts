@@ -36,3 +36,36 @@ describe('theme colour contrast', () => {
     expect(contrast(tokens[text], tokens[bg])).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+// Focus ring (WCAG 1.4.11, 3:1). The ring colour is the --focus-ring custom property: a default on
+// :root, overridable per surface with `.bg-<surface> { --focus-ring: var(--color-<token>) }`.
+// The ring sits outside the element (outline-offset), so it is drawn on the surrounding surface.
+// List every surface a focusable element can sit on; add a surface (and an override if needed)
+// before placing focusable elements on teal, maroon or ink.
+const RING_SURFACES = ['paper', 'paper-dark', 'mustard']
+
+function focusRingColours(): { fallback: string | undefined; overrides: Record<string, string> } {
+  const fallback = /:root\s*\{[^}]*--focus-ring:\s*var\(--color-([a-z-]+)\)/.exec(css)?.[1]
+  const overrides: Record<string, string> = {}
+  for (const m of css.matchAll(/\.bg-([a-z-]+)\s*\{[^}]*--focus-ring:\s*var\(--color-([a-z-]+)\)/g)) {
+    overrides[m[1]] = m[2]
+  }
+  return { fallback, overrides }
+}
+
+describe('focus ring contrast', () => {
+  const tokens = readTokens()
+  const { fallback, overrides } = focusRingColours()
+
+  it('draws :focus-visible with the --focus-ring colour', () => {
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:[^;}]*var\(--focus-ring\)/)
+    expect(fallback, 'missing :root --focus-ring').toBeDefined()
+  })
+
+  it.each(RING_SURFACES)('focus ring on %s meets 3:1', (surface) => {
+    const ring = overrides[surface] ?? fallback ?? ''
+    expect(tokens[ring], `missing --color-${ring}`).toBeDefined()
+    expect(tokens[surface], `missing --color-${surface}`).toBeDefined()
+    expect(contrast(tokens[ring], tokens[surface])).toBeGreaterThanOrEqual(3)
+  })
+})

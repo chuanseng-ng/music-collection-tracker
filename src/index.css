@@ -19,7 +19,17 @@ html {
   font-family: var(--font-body);
 }
 
+/* Focus ring colour per surface (WCAG 1.4.11, ≥3:1; checked in src/styles/contrast.test.ts).
+   Teal on paper; ink on mustard (teal is only 2.75:1 there). Inherited by everything inside. */
+:root {
+  --focus-ring: var(--color-teal);
+}
+
+.bg-mustard {
+  --focus-ring: var(--color-ink);
+}
+
 :focus-visible {
-  outline: 3px solid var(--color-teal);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
