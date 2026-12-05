@@ -7,7 +7,8 @@ export default mergeConfig(
     test: {
       environment: 'jsdom',
       globals: false,
-      css: false,
+      // Process only index.css so the contrast test can read it via ?raw; other CSS stays stubbed.
+      css: { include: [/index\.css/] },
       setupFiles: ['./src/test/setup.ts'],
       include: [
         'src/**/*.test.{ts,tsx}',
