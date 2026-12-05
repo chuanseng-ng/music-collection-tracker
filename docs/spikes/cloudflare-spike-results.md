@@ -20,13 +20,13 @@ Troubleshooting: a "rejected your sign-in" message right after the PIN means the
 | Check | Result |
 |---|---|
 | `npm run cf:migrate:remote` applied `0001_spike_schema.sql` | OK (needed `npm ci` first, so the project-local wrangler is installed) |
-| R2 bucket `covers` exists, public access **off**, no r2.dev URL, no custom domain | |
+| R2 bucket `covers` exists, public access **off**, no r2.dev URL, no custom domain | OK. `wrangler r2 bucket dev-url get covers`: "Public access via the r2.dev URL is disabled". `domain list`: no custom domains |
 | `npm run cf:deploy` printed the workers.dev URL | OK |
 | Before Access: `/api/health` → `{"ok":true}`, `/api/me` → `{"error":"access_not_configured"}` | |
-| Access enabled on the workers.dev route; policy = your email only; login method = One-time PIN | |
-| After setting the vars and redeploying: a private window shows the Access PIN page, not the app | |
-| `/api/me` without Access (e.g. `curl https://…workers.dev/api/me`) is blocked by Access (redirect/403), never reaches the app | |
-| Right after enabling Access: `curl -sI https://<url>/api/me` gives an Access redirect (302) or a 403 | |
+| Access enabled on the workers.dev route; policy = your email only; login method = One-time PIN | Policy verified: reusable `spike-owner-only`, Allow, Include Emails = owner only, 15 min, global session 15 min. Login method (One-time PIN only): not yet confirmed |
+| After setting the vars and redeploying: a private window shows the Access PIN page, not the app | OK |
+| `/api/me` without Access (e.g. `curl https://…workers.dev/api/me`) is blocked by Access (redirect/403), never reaches the app | OK |
+| Right after enabling Access: `curl -sI https://<url>/api/me` gives an Access redirect (302) or a 403 | OK |
 | Real D1 guard text: `npx wrangler d1 execute music-collection-tracker-spike --remote --config workers/api/wrangler.jsonc --command "INSERT INTO batch_guard (ok) SELECT 0"` fails. Record the error and confirm it contains `CHECK constraint failed: ok = 1` (`isGuardFailure` in `workers/api/src/batchGuard.ts` depends on that text) | OK. Remote error: `CHECK constraint failed: ok = 1: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_CHECK) [code: 7500]`. Contains the text `isGuardFailure` matches. The command also needs `--config workers/api/wrangler.jsonc` when run from the repo root |
 | Any dashboard label that differed from the plan | Yes. Worker pages now use tabs (Observability, Issues, Domains, Access, Settings), with no "Domains & Routes". Access is enabled from the Worker's **Access** tab → "Protect this Worker behind Access" → Scope **All traffic** (the default, "Previews only", leaves production public). Pre-configured policies are only "Cloudflare account" and "Email domain", so a reusable policy `spike-owner-only` (Allow, Include Emails = owner, 15 min) was created under Zero Trust → Access controls → Policies and selected. Team domain and AUD were taken from Zero Trust. Runtime variables appear in Settings but must not be edited there (`wrangler deploy` overwrites them from `wrangler.jsonc`) |
 
@@ -79,7 +79,7 @@ How to read it:
 |---|---|---|---|---|
 | `GET /api/me` | range 0–5 (cold/warm not split) | | | |
 | `POST /api/spike/items` | range 2–3 (cold/warm not split) | | | |
-| `PUT /api/items/:id/photo` (~300 KB JPEG) | range 2–11 (cold/warm not split; ~100 KB prepared cover). **Max is over the 10 ms limit** | | | |
+| `PUT /api/items/:id/photo` (~300 KB JPEG) | 11 ms was the cold first request after deploy (includes the Access JWKS fetch and key import), outcome `ok`. Other uploads 2–11, ~100 KB prepared cover. Watch item: the cold upload sits at the 10 ms limit | | | |
 | `GET /api/items/:id/photo` | range 2–3 (cold/warm not split) | | | |
 | Static asset (e.g. `/`): Worker not invoked? (`run_worker_first` only for `/api/*`) | | | | |
 | (Optional) `PUT` of a near-10 MB JPEG (see below) | | | | |
