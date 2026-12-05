@@ -30,6 +30,8 @@ Test URL: https://music-collection-tracker.pages.dev (or the PR preview URL)
 | Android – camera JPEG | | | | | |
 | Desktop – large JPEG/PNG | | | | | |
 
+Network tab during compression: every request goes to this site's own origin (the compression worker script is `/assets/browser-image-compression-*.js`, never `cdn.jsdelivr.net`): 
+
 ## MusicBrainz lookup (/spike/lookup)
 | Case | Result |
 |---|---|
