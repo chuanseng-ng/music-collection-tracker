@@ -23,7 +23,7 @@ Troubleshooting: a "rejected your sign-in" message right after the PIN means the
 | R2 bucket `covers` exists, public access **off**, no r2.dev URL, no custom domain | OK. `wrangler r2 bucket dev-url get covers`: "Public access via the r2.dev URL is disabled". `domain list`: no custom domains |
 | `npm run cf:deploy` printed the workers.dev URL | OK |
 | Before Access: `/api/health` → `{"ok":true}`, `/api/me` → `{"error":"access_not_configured"}` | |
-| Access enabled on the workers.dev route; policy = your email only; login method = One-time PIN | Policy verified: reusable `spike-owner-only`, Allow, Include Emails = owner only, 15 min, global session 15 min. Login method (One-time PIN only): not yet confirmed |
+| Access enabled on the workers.dev route; policy = your email only; login method = One-time PIN | Policy verified: reusable `spike-owner-only`, Allow, Include Emails = owner only, 15 min, global session 15 min. Login method: One-time PIN only, verified |
 | After setting the vars and redeploying: a private window shows the Access PIN page, not the app | OK |
 | `/api/me` without Access (e.g. `curl https://…workers.dev/api/me`) is blocked by Access (redirect/403), never reaches the app | OK |
 | Right after enabling Access: `curl -sI https://<url>/api/me` gives an Access redirect (302) or a 403 | OK |
@@ -53,8 +53,8 @@ Troubleshooting: a "rejected your sign-in" message right after the PIN means the
 ## PIN emails
 | Check | Result |
 |---|---|
-| Time from "Send me a code" to the email arriving (3 tries) | |
-| Sender address and spam folder? | |
+| Time from "Send me a code" to the email arriving (3 tries) | About 1–2 minutes |
+| Sender address and spam folder? | Sender is Cloudflare. Landed in the inbox, not spam |
 | Does any mailbox scanner use up the code (code "already used" on first try)? Mailbox provider: | |
 | Code works when typed on the phone while the email was opened on another device? | |
 
@@ -81,7 +81,7 @@ How to read it:
 | `POST /api/spike/items` | range 2–3 (cold/warm not split) | | | |
 | `PUT /api/items/:id/photo` (~300 KB JPEG) | 11 ms was the cold first request after deploy (includes the Access JWKS fetch and key import), outcome `ok`. Other uploads 2–11, ~100 KB prepared cover. Watch item: the cold upload sits at the 10 ms limit | | | |
 | `GET /api/items/:id/photo` | range 2–3 (cold/warm not split) | | | |
-| Static asset (e.g. `/`): Worker not invoked? (`run_worker_first` only for `/api/*`) | | | | |
+| Static asset (e.g. `/`): Worker not invoked? (`run_worker_first` only for `/api/*`) | Not invoked: no Observability invocations for `/` or static files | | | |
 | (Optional) `PUT` of a near-10 MB JPEG (see below) | | | | |
 
 Optional near-10 MB upload: `curl -X PUT -H 'Content-Type: image/jpeg' --cookie 'CF_Authorization=<cookie from the browser>' --data-binary @big.jpg https://<url>/api/items/<id>/photo`. Copy the `CF_Authorization` cookie from a desktop browser (DevTools → Application/Storage → Cookies) or from Safari's Web Inspector (Storage → Cookies) while signed in. Treat it like a password: don't paste it anywhere or commit it. `<id>` is the "Test item" id shown on the page. Use a real JPEG close to 10 MB.
