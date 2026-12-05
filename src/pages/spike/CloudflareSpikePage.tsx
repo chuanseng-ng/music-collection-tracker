@@ -110,7 +110,12 @@ export function CloudflareSpikePage() {
           type="file"
           accept="image/*,.heic,.heif"
           disabled={!itemId || busy !== null}
-          onChange={(e) => void onFile(e.target.files?.[0])}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            // Reset so the same file can be picked again (e.g. retry after a failed upload).
+            e.target.value = ''
+            void onFile(file)
+          }}
         />
       </label>
       {busy && <p aria-live="polite">{busy}</p>}

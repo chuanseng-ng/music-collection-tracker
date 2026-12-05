@@ -55,6 +55,24 @@ describe('CloudflareSpikePage', () => {
     expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeInTheDocument()
   })
 
+  it('lets the same photo be picked again after a failed upload', async () => {
+    localStorage.setItem('cf-spike-item-id', 'item-1')
+    vi.mocked(prepareCoverImage).mockResolvedValue(new File(['jpeg'], 'cover.jpg', { type: 'image/jpeg' }))
+    let calls = 0
+    mockApi({
+      ...signedIn,
+      'PUT /api/items/item-1/photo': () =>
+        ++calls === 1
+          ? Response.json({ error: 'too_large' }, { status: 413 })
+          : Response.json({ etag: '"v1"' }, { status: 201 }),
+    })
+    render(<CloudflareSpikePage />)
+    const input = screen.getByLabelText('Cover photo') as HTMLInputElement
+    await userEvent.upload(input, new File(['raw'], 'a.jpg', { type: 'image/jpeg' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('too_large')
+    expect(input.value).toBe('')
+  })
+
   it('creates a test item and remembers it', async () => {
     mockApi({ ...signedIn, 'POST /api/spike/items': () => Response.json({ id: 'item-1' }, { status: 201 }) })
     render(<CloudflareSpikePage />)
