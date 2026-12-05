@@ -1,0 +1,30 @@
+// Cloudflare spike: one Worker serves the built app (static assets from ../../dist) and /api/*.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "music-collection-tracker-spike",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Preview URLs are not covered by the Access app on workers.dev, so keep them off.
+  "preview_urls": false,
+  "assets": {
+    "directory": "../../dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "music-collection-tracker-spike",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "COVERS", "bucket_name": "covers" }],
+  "vars": {
+    // Filled in by the owner in Task 6 (not secrets: both are visible in every Access token).
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  },
+  // Workers Logs: per-invocation CPU time is read from here (see docs/spikes/cloudflare-spike-results.md).
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}

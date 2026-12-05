@@ -17,8 +17,25 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      # The worker project runs in its own job below.
+      - run: npm test -- --project web
       - run: npm run build
+  worker:
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Local D1 + R2 run in workerd (installed with wrangler). No Cloudflare account needed.
+      - run: npm run test:worker
+      - run: npm run build
+      # Bundles the Worker and checks wrangler.jsonc and the assets directory, without uploading.
+      - run: npx wrangler deploy --dry-run --config workers/api/wrangler.jsonc
   edge-functions:
     runs-on: ubuntu-latest
     steps:
