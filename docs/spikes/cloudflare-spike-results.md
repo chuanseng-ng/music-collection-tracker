@@ -62,10 +62,10 @@ Troubleshooting: a "rejected your sign-in" message right after the PIN means the
 Evidence is the local test suite (`npm run test:worker`, `workers/api/test/households.test.ts`), run against D1 in workerd:
 | Check | Result |
 |---|---|
-| Member leave / owner leave with auto-transfer / last-member delete: success paths pass | |
-| A failure injected at **every** position of each batch leaves every row unchanged | |
-| Stale plan (someone joined after planning) is refused by the guard, nothing changes | |
-| Owner deleting themselves without a transfer is refused by the invariant guard | |
+| Member leave / owner leave with auto-transfer / last-member delete: success paths pass | Pass. `households.test.ts`: 15/15 on local D1 in workerd (2026-12-05) |
+| A failure injected at **every** position of each batch leaves every row unchanged | Pass. `households.test.ts`: 15/15 on local D1 in workerd (2026-12-05) |
+| Stale plan (someone joined after planning) is refused by the guard, nothing changes | Pass. `households.test.ts`: 15/15 on local D1 in workerd (2026-12-05) |
+| Owner deleting themselves without a transfer is refused by the invariant guard | Pass. `households.test.ts`: 15/15 on local D1 in workerd (2026-12-05) |
 | CI `worker` job green on the PR | |
 
 ## 3. CPU time per request (Workers Free plan, limit 10 ms)
@@ -91,7 +91,7 @@ Optional near-10 MB upload: `curl -X PUT -H 'Content-Type: image/jpeg' --cookie 
 |---|---|
 | iPhone camera photo (HEIC) → prepared → uploaded → shown back from `/api/items/:id/photo` | |
 | iPhone library photo → same | |
-| Prepared size (KB) and upload time shown on the page | |
+| Prepared size (KB) and upload time shown on the page | Desktop browser: prepared 100 KB in 902 ms, uploaded in 1015 ms |
 | R2 dashboard: object under `covers/<itemId>/<uuid>.jpg`, bucket **not** public | |
 | Response headers on the image (Web Inspector): `Cache-Control: private, max-age=86400`, `Content-Type: image/jpeg` | |
 | Replacing the photo leaves one object for the item in R2 | |
