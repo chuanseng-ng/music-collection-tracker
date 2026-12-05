@@ -2372,7 +2372,7 @@ export function LookupSpikePage() {
 }
 ```
 
-- [ ] **Step 11: Add the route**, lazy like the others: `{ path: 'spike/lookup', lazy: async () => ({ Component: (await import('../pages/spike/LookupSpikePage')).LookupSpikePage }) },` before `'*'`. `src/app/AppShell.test.tsx` checks each spike route renders (`findByRole`) and has `lazy`, not `element`.
+- [ ] **Step 11: Add the route**, lazy like the others: `{ path: 'spike/lookup', lazy: async () => ({ Component: (await import('../pages/spike/LookupSpikePage')).LookupSpikePage }) },` before `'*'`. `src/app/AppShell.test.tsx` checks each spike route renders (`findByRole`) and has `lazy`, not `element`. As built, the root route also has `HydrateFallback: RouteLoading` (`src/app/RouteLoading.tsx`), so a direct load of a spike URL shows "Loading…" instead of a blank page. A test checks this.
 
 - [ ] **Step 12: Try it locally**
 
