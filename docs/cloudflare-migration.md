@@ -107,7 +107,17 @@ Under 500 items, a handful of users, ~500 covers × ~300 KB ≈ 150 MB, a databa
 | Domain | Not required (`*.pages.dev` / `*.workers.dev`) | – | **$0** (optional ~US$10.46 a year for a .com) |
 | **Total** | | | **$0 a month** |
 
-The current Supabase plan is also $0 a month (Supabase free tier plus Cloudflare). So the switch saves no money at this size. What you'd gain is no project pausing, no keep-alive, about 10× more free photo storage, and one vendor instead of two.
+### Compared with staying on Supabase (corrected)
+
+The owner's Supabase account **already has 2 active free projects**, which is the free-plan limit. A third project, for this app, can't be another free project. The realistic Supabase options:
+
+| Supabase option | Monthly cost | Notes |
+|---|---|---|
+| Upgrade the existing organization to **Pro** | **≈ $45** | $25 plan + 3 projects × ~$10 Micro compute − $10 compute credit. Assumes the 2 existing projects are in the same organization. |
+| New organization on **Pro**, with only this app | **≈ $25** | $25 plan + ~$10 Micro compute − $10 credit. |
+| Pause one existing free project | $0 | Frees a slot, but that other project goes offline. |
+
+**All-Cloudflare: $0 a month.** So at this app's size, the switch **saves about $25–45 a month (≈ $300–540 a year)**. It also removes project pausing and the keep-alive job, gives about 10× more free photo storage, and puts everything with one vendor.
 
 **One-off requirement:** R2 must be enabled on the Cloudflare account, which requires a payment method on file, even when usage stays within the free tier. Nothing is charged while you stay under the allowances above.
 
@@ -124,7 +134,7 @@ None of these is realistic for a private collection of under 500 items.
 
 ## 8. Open questions for the owner (to answer before any plan rewrite)
 
-- **Q1.** Approve the switch, keep Supabase, or run the spike in section 6 first?
+- **Q1.** Approve the switch, stay on Supabase (Pro at ~$25–45 a month, or pause another project), or run the spike in section 6 first?
 - **Q2.** Hosting: keep Cloudflare Pages plus a separate API Worker, or one Worker serving both the static app and the API (simpler: same origin and one deploy)?
 - **Q3.** What happens to PR #2: merge it as-is and rework in a follow-up, or rework Tasks 3, 6, 7 and 8 on the branch before merging?
 - **Q4.** How long an Access session lasts before asking for a new PIN (for example 1 week, 1 month)?
@@ -138,4 +148,4 @@ None of these is realistic for a private collection of under 500 items.
 - Cloudflare Workers pricing: [mecanik.dev Workers pricing](https://mecanik.dev/en/posts/cloudflare-workers-pricing/), [cloudhim free plan limits](https://www.cloudhim.com/cloudflare/cloudflare-workers-free-plan-limits)
 - Cloudflare Access free plan and one-time PIN: [Zero Trust plans](https://www.cloudflare.com/plans/sase-zero-trust.md), [One-time PIN docs](https://developers.cloudflare.com/cloudflare-one/identity/one-time-pin/)
 - Domain price: [Cloudflare Registrar](https://www.cloudflare.com/products/registrar/), [domaindetails cheapest registrars](https://domaindetails.com/registrars/cheapest)
-- Supabase free plan, for comparison: [Supabase pricing](https://supabase.com/docs/pricing)
+- Supabase plans, for comparison: [Supabase pricing](https://supabase.com/docs/pricing), [Supabase pricing (markdown)](https://supabase.com/pricing.md), [Your monthly invoice](https://supabase.com/docs/guides/platform/your-monthly-invoice)
