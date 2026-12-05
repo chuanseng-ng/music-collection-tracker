@@ -55,8 +55,8 @@ Troubleshooting: a "rejected your sign-in" message right after the PIN means the
 |---|---|
 | Time from "Send me a code" to the email arriving (3 tries) | About 1–2 minutes |
 | Sender address and spam folder? | Sender is Cloudflare. Landed in the inbox, not spam |
-| Does any mailbox scanner use up the code (code "already used" on first try)? Mailbox provider: | |
-| Code works when typed on the phone while the email was opened on another device? | |
+| Does any mailbox scanner use up the code (code "already used" on first try)? Mailbox provider: | No. No code was "already used" on the first try. Mailbox provider: Gmail |
+| Code works when typed on the phone while the email was opened on another device? | Yes |
 
 ## 2. All-or-nothing household changes (D1)
 Evidence is the local test suite (`npm run test:worker`, `workers/api/test/households.test.ts`), run against D1 in workerd:
