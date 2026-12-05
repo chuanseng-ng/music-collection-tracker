@@ -2,6 +2,8 @@ import type { JWTVerifyGetKey } from 'jose'
 import { isAccessConfigured, verifyAccessRequest } from './auth'
 import type { Env } from './env'
 import { errorJson, json } from './http'
+import { createSpikeItem } from './items'
+import { getPhoto, putPhoto } from './photos'
 import { ensureUser } from './users'
 
 export type Worker = {
@@ -36,6 +38,14 @@ const ROUTES: Route[] = [
     path: /^\/api\/me$/,
     handle: async ({ caller }) => json({ email: caller.email, userId: caller.userId }),
   },
+  {
+    // SPIKE ONLY: lets the signed-in owner create a personal test item to attach a photo to.
+    method: 'POST',
+    path: /^\/api\/spike\/items$/,
+    handle: async ({ env, caller }) => json({ id: await createSpikeItem(env.DB, caller.userId) }, 201),
+  },
+  { method: 'PUT', path: /^\/api\/items\/(?<id>[^/]+)\/photo$/, handle: putPhoto },
+  { method: 'GET', path: /^\/api\/items\/(?<id>[^/]+)\/photo$/, handle: getPhoto },
 ]
 
 async function authenticate(request: Request, env: Env, deps: WorkerDeps): Promise<Caller | Response> {
