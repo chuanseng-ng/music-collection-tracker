@@ -19,16 +19,16 @@ Troubleshooting: a "rejected your sign-in" message right after the PIN means the
 ## Setup checks
 | Check | Result |
 |---|---|
-| `npm run cf:migrate:remote` applied `0001_spike_schema.sql` | |
+| `npm run cf:migrate:remote` applied `0001_spike_schema.sql` | OK (needed `npm ci` first, so the project-local wrangler is installed) |
 | R2 bucket `covers` exists, public access **off**, no r2.dev URL, no custom domain | |
-| `npm run cf:deploy` printed the workers.dev URL | |
+| `npm run cf:deploy` printed the workers.dev URL | OK |
 | Before Access: `/api/health` → `{"ok":true}`, `/api/me` → `{"error":"access_not_configured"}` | |
 | Access enabled on the workers.dev route; policy = your email only; login method = One-time PIN | |
 | After setting the vars and redeploying: a private window shows the Access PIN page, not the app | |
 | `/api/me` without Access (e.g. `curl https://…workers.dev/api/me`) is blocked by Access (redirect/403), never reaches the app | |
 | Right after enabling Access: `curl -sI https://<url>/api/me` gives an Access redirect (302) or a 403 | |
-| Real D1 guard text: `npx wrangler d1 execute music-collection-tracker-spike --remote --command "INSERT INTO batch_guard (ok) SELECT 0"` fails. Record the error and confirm it contains `CHECK constraint failed: ok = 1` (`isGuardFailure` in `workers/api/src/batchGuard.ts` depends on that text) | |
-| Any dashboard label that differed from the plan | |
+| Real D1 guard text: `npx wrangler d1 execute music-collection-tracker-spike --remote --config workers/api/wrangler.jsonc --command "INSERT INTO batch_guard (ok) SELECT 0"` fails. Record the error and confirm it contains `CHECK constraint failed: ok = 1` (`isGuardFailure` in `workers/api/src/batchGuard.ts` depends on that text) | OK. Remote error: `CHECK constraint failed: ok = 1: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_CHECK) [code: 7500]`. Contains the text `isGuardFailure` matches. The command also needs `--config workers/api/wrangler.jsonc` when run from the repo root |
+| Any dashboard label that differed from the plan | Yes. Worker pages now use tabs (Observability, Issues, Domains, Access, Settings), with no "Domains & Routes". Access is enabled from the Worker's **Access** tab → "Protect this Worker behind Access" → Scope **All traffic** (the default, "Previews only", leaves production public). Pre-configured policies are only "Cloudflare account" and "Email domain", so a reusable policy `spike-owner-only` (Allow, Include Emails = owner, 15 min) was created under Zero Trust → Access controls → Policies and selected. Team domain and AUD were taken from Zero Trust. Runtime variables appear in Settings but must not be edited there (`wrangler deploy` overwrites them from `wrangler.jsonc`) |
 
 ## 1. Access sign-in and the installed iPhone PWA
 | Case | Device / iOS version | What happened | OK? |
