@@ -1,0 +1,59 @@
+/** Thin client for the Cloudflare spike Worker (same origin, behind Cloudflare Access). */
+
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('Your sign-in has expired. Sign in again to continue.')
+    this.name = 'SessionExpiredError'
+  }
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+  constructor(status: number, code: string) {
+    super(`Request failed (${status}: ${code})`)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+export type Me = { email: string; userId: string }
+
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  // redirect: 'manual' — when the Access session has expired, Access answers with a redirect to its
+  // sign-in page. Following it from fetch() would fail on CORS; 'manual' turns it into an
+  // 'opaqueredirect' response we can recognise.
+  const res = await fetch(path, { ...init, credentials: 'same-origin', redirect: 'manual' })
+  if (res.type === 'opaqueredirect' || res.status === 401) throw new SessionExpiredError()
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string }
+    throw new ApiError(res.status, body.error ?? 'http_error')
+  }
+  return res
+}
+
+export async function getMe(): Promise<Me> {
+  return (await (await apiFetch('/api/me')).json()) as Me
+}
+
+/** SPIKE ONLY: creates a personal test item and returns its id. */
+export async function createSpikeItem(): Promise<string> {
+  const res = await apiFetch('/api/spike/items', { method: 'POST' })
+  return ((await res.json()) as { id: string }).id
+}
+
+/** Uploads a prepared cover. Returns the stored object's ETag, used to bust the browser cache. */
+export async function uploadCover(itemId: string, cover: Blob): Promise<{ etag: string }> {
+  const res = await apiFetch(`/api/items/${encodeURIComponent(itemId)}/photo`, {
+    method: 'PUT',
+    headers: { 'Content-Type': cover.type },
+    body: cover,
+  })
+  return (await res.json()) as { etag: string }
+}
+
+/** Image URL for an item's cover. `version` (the ETag) changes on every upload. */
+export function coverUrl(itemId: string, version: string): string {
+  return `/api/items/${encodeURIComponent(itemId)}/photo?v=${encodeURIComponent(version)}`
+}

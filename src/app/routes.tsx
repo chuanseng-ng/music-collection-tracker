@@ -28,6 +28,10 @@ export const routes: RouteObject[] = [
         path: 'spike/lookup',
         lazy: async () => ({ Component: (await import('../pages/spike/LookupSpikePage')).LookupSpikePage }),
       },
+      {
+        path: 'spike/cloudflare',
+        lazy: async () => ({ Component: (await import('../pages/spike/CloudflareSpikePage')).CloudflareSpikePage }),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

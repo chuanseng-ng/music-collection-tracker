@@ -31,6 +31,7 @@ describe('AppShell', () => {
     ['/spike/scan', 'Spike: barcode scanning'],
     ['/spike/photo', 'Spike: cover photo preparation'],
     ['/spike/lookup', 'Spike: MusicBrainz lookup'],
+    ['/spike/cloudflare', 'Spike: Cloudflare'],
   ])('lazy-loads the spike page at %s', async (path, heading) => {
     renderAt(path)
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
@@ -50,7 +51,7 @@ describe('AppShell', () => {
 
   it('keeps the spike pages out of the main chunk (lazy routes)', () => {
     const spikes = (routes[0].children ?? []).filter((r) => r.path?.startsWith('spike/'))
-    expect(spikes).toHaveLength(3)
+    expect(spikes).toHaveLength(4)
     for (const route of spikes) {
       expect(route.lazy, route.path).toBeTypeOf('function')
       expect(route.element, route.path).toBeUndefined()
