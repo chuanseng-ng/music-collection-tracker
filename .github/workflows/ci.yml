@@ -27,4 +27,5 @@ jobs:
         with:
           deno-version: v2.x
       # Type-checks each Edge Function entry (and everything it imports) under Deno.
-      - run: deno check supabase/functions/*/index.ts
+      # The root package.json puts Deno in manual node_modules mode; =auto lets it fetch npm: imports itself.
+      - run: deno check --node-modules-dir=auto supabase/functions/*/index.ts

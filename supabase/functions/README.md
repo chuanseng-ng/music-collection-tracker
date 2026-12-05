@@ -1,7 +1,9 @@
 # Supabase Edge Functions
 
 Each function lives in its own folder with an `index.ts` entry that calls `Deno.serve`.
-CI type-checks every entry with `deno check supabase/functions/*/index.ts`.
+CI type-checks every entry with `deno check --node-modules-dir=auto supabase/functions/*/index.ts`.
+The flag matters: the root `package.json` makes Deno resolve `npm:` imports from `node_modules/`, which the CI job
+doesn't install, so without it any `npm:` import fails with "Could not find … in a node_modules folder".
 
 ## Where code goes
 
