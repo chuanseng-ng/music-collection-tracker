@@ -35,9 +35,9 @@
 - **Q2. Committing `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` to the public repo.** Task 6 puts both in `workers/api/wrangler.jsonc` `vars` and commits them.
   - Neither is a secret. Anyone who opens the site is redirected to `https://<team>.cloudflareaccess.com`, and the AUD is inside every token Access issues.
   - **Default: commit them.** The alternative is to set them in the dashboard and add `"keep_vars": true`.
-- **Q3. Who may see an item's photo in the spike.** The rule used here is "the item's owner, or a member of the household whose collection holds the item".
+- **Q3. Who may see an item's photo in the spike.** The rule used here: a personal item (no household) is visible to its owner only. Once an item is in a household's collection, only CURRENT members of that household may view or change its photo.
   - It doesn't model PRD "personal collection visible to my households", which is Phase 2 work.
-  - It lets a former member still see their own item that stayed in a household.
+  - A former member loses access to their own item that stayed in the household, even though they still own the row.
   - **Default: OK for the spike.** The real rule set is written in Phase 2.
 
 ## Global Constraints
@@ -124,7 +124,8 @@ workers/api/                               The spike API Worker (also serves dis
   src/users.ts                             ensureUser(email) → users.id
   src/batchGuard.ts                        guard() statements + isGuardFailure()
   src/households.ts                        leaveHousehold / transferOwnership as single batches
-  src/items.ts                             findAccessibleItem (permission) + SPIKE ONLY createSpikeItem
+  src/items.ts                             findAccessibleItem (permission)
+  src/spike/items.ts                       SPIKE ONLY createSpikeItem
   src/photos.ts                            PUT/GET /api/items/:id/photo (R2)
   test/harness.ts                          getPlatformProxy start/reset/dispose + waitUntil collector
   test/accessTokens.ts                     Local RS256 keys and signed test tokens
@@ -1739,7 +1740,7 @@ EOF
   - `items.ts`:
     - `type AccessibleItem = { id: string; photoKey: string | null }`;
     - `findAccessibleItem(db, itemId, userId): Promise<AccessibleItem | null>`;
-    - `createSpikeItem(db, ownerUserId): Promise<string>` (SPIKE ONLY).
+    - `createSpikeItem(db, ownerUserId): Promise<string>` (SPIKE ONLY, in `src/spike/items.ts`).
   - `photos.ts`:
     - `MAX_PHOTO_BYTES = 10 * 1024 * 1024`;
     - `PHOTO_CACHE_CONTROL = 'private, max-age=86400'`;
@@ -2182,6 +2183,17 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_013UW49VbEM1opFhH9oJyoEM
 EOF
 ```
+
+**As built (review fixes).** The code above was changed in review. The final code is in `workers/api/src`; this note lists what differs from the blocks above.
+
+- **F1, access rule.** `findAccessibleItem` in `items.ts` now uses:
+  `(i.household_id IS NULL AND i.owner_user_id = ?2) OR (i.household_id IS NOT NULL AND EXISTS (SELECT 1 FROM household_members m WHERE m.household_id = i.household_id AND m.user_id = ?2))`.
+  Personal items are owner-only; household items are for current members only. A member who left loses access (see Q3).
+- **F2, streamed limit.** `putPhoto` treats a missing or invalid Content-Length as unknown, and returns 413 at once if it is finite and above `MAX_PHOTO_BYTES`. It then reads `request.body` with a reader (`readLimited`), adding up the bytes, and cancels the reader and returns 413 once the total passes the limit. A null body counts as empty (415). The chunks are joined into one `Uint8Array` for the magic-byte check and the R2 put.
+- **M1, tests.** Added tests for a deterministic concurrent upload (loser 409, only the winner's object remains), trashed items (404 on GET and PUT), and an oversized Content-Length.
+- **M2, trash and failures.** The conditional UPDATE adds `AND deleted_at IS NULL` (an item trashed mid-upload gives 409 and the new object is deleted). If the UPDATE throws, the new object is deleted and the error is rethrown (500).
+- **M3, headers.** GET also sends `Content-Disposition: inline` and `Content-Security-Policy: default-src 'none'; sandbox`.
+- **M4, spike code.** `createSpikeItem` moved to `src/spike/items.ts` (still marked `SPIKE ONLY`); `app.ts` imports it from `./spike/items`. The browser client's `createSpikeItem` in Task 5 is a different function and is unchanged.
 
 ---
 
