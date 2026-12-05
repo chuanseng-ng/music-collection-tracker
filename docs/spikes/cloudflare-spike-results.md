@@ -37,18 +37,18 @@ Troubleshooting: a "rejected your sign-in" message right after the PIN means the
 | Add to Home Screen: icon is the record icon, title "Records" | iPhone, installed app | Icon and title look right | OK |
 | Installed app opens **standalone** (page shows "Display mode: standalone (installed app)", no Safari bars) | iPhone, installed app | Page shows "Display mode: standalone (installed app)" | OK |
 | First open of the installed app: is the PIN page shown inside the app window, or does it bounce to Safari? Does the PIN flow end back inside the app? | iPhone, installed app | PIN page opened inside the app window | OK |
-| Manifest loads under Access (`crossorigin="use-credentials"`): Safari Web Inspector → Network shows `manifest.webmanifest` 200, not a redirect; standalone + icon both work | | | |
+| Manifest loads under Access (`crossorigin="use-credentials"`): Safari Web Inspector → Network shows `manifest.webmanifest` 200, not a redirect; standalone + icon both work | iPhone, installed app | Not checked in Web Inspector. Indirect evidence: standalone mode and the icon both work | Partly |
 | Session expiry, app **open**: wait > 15 min, tap "Create test item" → "Your sign-in has expired" alert appears? (Note whether it came from an opaqueredirect, the "server rejected your sign-in" message, or something else, e.g. a plain `401: http_error`: Web Inspector → Network) | iPhone, installed app | "Your sign-in has expired" box with a "Sign in again" button appeared | OK |
-| Session expiry: tap "Sign in again" → PIN page → back on `/spike/cloudflare` inside the app? | iPhone, installed app | A new PIN was requested | OK |
+| Session expiry: tap "Sign in again" → PIN page → back on `/spike/cloudflare` inside the app? | iPhone, installed app | A new PIN was requested, and it ended back on `/spike/cloudflare` inside the app | OK |
 | Session expiry, app **closed**: reopen the installed app after > 15 min → what is shown? Can you sign in without leaving the app? | iPhone, installed app | A new sign-in page is shown | OK |
-| Session expiry: the already-uploaded cover still shows (browser cache, `private, max-age=86400`)? | | | |
+| Session expiry: the already-uploaded cover still shows (browser cache, `private, max-age=86400`)? | iPhone, installed app | Not checked separately | Not tested |
 | **Offline** (airplane mode), installed app, session valid: what is shown? (No service worker yet: expect an offline error; record it) | iPhone, installed app | Page does not load (Safari's "cannot open the page"). Expected: no service worker yet | Expected |
-| **Offline**, session expired: what is shown? | | | |
-| Session expiry with a cover already showing: reload the image (pull to refresh, or open it in a new tab). Does it show a broken image or the "Sign in again" state? The page has no image error handler yet. | | | |
-| Back online after expiry: does the app recover with one sign-in? | | | |
+| **Offline**, session expired: what is shown? | iPhone, installed app | Not tested | Not tested |
+| Session expiry with a cover already showing: reload the image (pull to refresh, or open it in a new tab). Does it show a broken image or the "Sign in again" state? The page has no image error handler yet. | iPhone, installed app | Pull to refresh shows the "Sign in again" box | OK |
+| Back online after expiry: does the app recover with one sign-in? | iPhone, installed app | Not tested | Not tested |
 | After the app session expired: was a PIN requested, or was it a silent re-auth through `<team>.cloudflareaccess.com`? | iPhone, installed app | A PIN was requested (no silent re-auth) | OK |
-| Rejected-sign-in message right after the PIN? (Means the Worker rejected the token: see Workers Logs `access_auth_failed`.) | | | |
-| Android Chrome (optional): install + expiry behave the same? | | | |
+| Rejected-sign-in message right after the PIN? (Means the Worker rejected the token: see Workers Logs `access_auth_failed`.) | iPhone, installed app | Never seen | OK |
+| Android Chrome (optional): install + expiry behave the same? | iPhone, installed app | Not tested (optional) | Not tested |
 
 ## PIN emails
 | Check | Result |
