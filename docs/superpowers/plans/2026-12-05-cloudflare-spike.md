@@ -21,7 +21,7 @@
 
 ## Open questions for the owner
 
-Answer these before execution starts. Each one says what the plan does if you don't change it.
+**Answered 2026-12-05:** Q1: use the PRD rules. Q2: commit them. Q3: the simple rule is OK for the spike. These are the defaults below, and nothing else changes.
 
 - **Q1. Household leave rules.** The planning brief sketched these rules:
   - a leaving owner must transfer ownership first;
