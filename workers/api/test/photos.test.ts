@@ -251,6 +251,36 @@ describe('streamed size limit (F2)', () => {
     expect(await storedKeys()).toEqual([])
   })
 
+  describe.each([
+    ['no Content-Length', {}],
+    ['an invalid Content-Length', { 'Content-Length': 'abc' }],
+  ])('a stream that never ends (%s)', (_name, headers) => {
+    it('is cancelled shortly after the limit, gives 413 and stores nothing', async () => {
+      let pulls = 0
+      let cancelled = false
+      const endless = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            pulls++
+            const bytes = new Uint8Array(1024 * 1024)
+            if (pulls === 1) bytes.set([0xff, 0xd8, 0xff, 0xe0])
+            controller.enqueue(bytes)
+          },
+          cancel() {
+            cancelled = true
+          },
+        },
+        { highWaterMark: 0 },
+      )
+      const res = await callStream(headers, endless)
+      expect(res.status).toBe(413)
+      expect(cancelled).toBe(true)
+      expect(pulls).toBeGreaterThan(10)
+      expect(pulls).toBeLessThanOrEqual(13)
+      expect(await storedKeys()).toEqual([])
+    }, 5000)
+  })
+
   it('a valid streamed body under the limit succeeds', async () => {
     const res = await callStream({}, chunks(3 * 1024 * 1024))
     expect(res.status).toBe(201)
