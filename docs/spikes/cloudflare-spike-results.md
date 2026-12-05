@@ -77,9 +77,10 @@ How to read it:
 
 | Endpoint | Cold CPU ms | Warm CPU ms (median / max of ≥ 5) | Wall ms (median) | Outcome errors? |
 |---|---|---|---|---|
-| `GET /api/me` | | | | |
-| `PUT /api/items/:id/photo` (~300 KB JPEG) | | | | |
-| `GET /api/items/:id/photo` | | | | |
+| `GET /api/me` | range 0–5 (cold/warm not split) | | | |
+| `POST /api/spike/items` | range 2–3 (cold/warm not split) | | | |
+| `PUT /api/items/:id/photo` (~300 KB JPEG) | range 2–11 (cold/warm not split; ~100 KB prepared cover). **Max is over the 10 ms limit** | | | |
+| `GET /api/items/:id/photo` | range 2–3 (cold/warm not split) | | | |
 | Static asset (e.g. `/`): Worker not invoked? (`run_worker_first` only for `/api/*`) | | | | |
 | (Optional) `PUT` of a near-10 MB JPEG (see below) | | | | |
 
