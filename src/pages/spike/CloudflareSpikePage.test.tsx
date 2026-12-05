@@ -55,6 +55,12 @@ describe('CloudflareSpikePage', () => {
     expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeInTheDocument()
   })
 
+  it('shows a 401 that is not from the Worker (e.g. from Access itself) as a plain error', async () => {
+    mockApi({ 'GET /api/me': () => new Response('Unauthorized', { status: 401 }) })
+    render(<CloudflareSpikePage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed (401: http_error)')
+  })
+
   it('lets the same photo be picked again after a failed upload', async () => {
     localStorage.setItem('cf-spike-item-id', 'item-1')
     vi.mocked(prepareCoverImage).mockResolvedValue(new File(['jpeg'], 'cover.jpg', { type: 'image/jpeg' }))

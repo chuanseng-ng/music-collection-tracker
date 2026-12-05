@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorker, type Worker } from '../src/app'
 import type { Env } from '../src/env'
 import { leaveHousehold } from '../src/households'
@@ -24,6 +24,9 @@ afterAll(async () => {
 beforeEach(async () => {
   await h.settle()
   await h.reset()
+})
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 const OWNER = 'owner@example.com'

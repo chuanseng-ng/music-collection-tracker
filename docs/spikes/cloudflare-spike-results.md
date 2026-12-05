@@ -38,7 +38,7 @@ Troubleshooting: a "rejected your sign-in" message right after the PIN means the
 | Installed app opens **standalone** (page shows "Display mode: standalone (installed app)", no Safari bars) | | | |
 | First open of the installed app: is the PIN page shown inside the app window, or does it bounce to Safari? Does the PIN flow end back inside the app? | | | |
 | Manifest loads under Access (`crossorigin="use-credentials"`): Safari Web Inspector → Network shows `manifest.webmanifest` 200, not a redirect; standalone + icon both work | | | |
-| Session expiry, app **open**: wait > 15 min, tap "Create test item" → "Your sign-in has expired" alert appears? (Note whether it came from an opaqueredirect, a 401, or something else: Web Inspector → Network) | | | |
+| Session expiry, app **open**: wait > 15 min, tap "Create test item" → "Your sign-in has expired" alert appears? (Note whether it came from an opaqueredirect, the "server rejected your sign-in" message, or something else, e.g. a plain `401: http_error`: Web Inspector → Network) | | | |
 | Session expiry: tap "Sign in again" → PIN page → back on `/spike/cloudflare` inside the app? | | | |
 | Session expiry, app **closed**: reopen the installed app after > 15 min → what is shown? Can you sign in without leaving the app? | | | |
 | Session expiry: the already-uploaded cover still shows (browser cache, `private, max-age=86400`)? | | | |

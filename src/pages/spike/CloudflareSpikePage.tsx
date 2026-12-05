@@ -22,7 +22,7 @@ export function CloudflareSpikePage() {
 
   function fail(e: unknown) {
     if (e instanceof SessionExpiredError) setExpired(true)
-    else if (e instanceof ApiError && e.status === 401)
+    else if (e instanceof ApiError && e.status === 401 && e.code === 'unauthenticated')
       setError('The server rejected your sign-in (check Access settings). See Workers Logs: access_auth_failed')
     else setError(e instanceof Error ? e.message : String(e))
   }
