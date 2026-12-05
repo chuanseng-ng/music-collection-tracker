@@ -25,4 +25,10 @@ describe('lookupReleases', () => {
       'Lookup failed. Check your connection, or enter the details manually.',
     )
   })
+
+  it('surfaces the server message on a 400 response', async () => {
+    const context = new Response(JSON.stringify({ error: 'Invalid barcode' }), { status: 400 })
+    invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
+    await expect(lookupReleases({ barcode: '123' })).rejects.toThrow('Invalid barcode')
+  })
 })

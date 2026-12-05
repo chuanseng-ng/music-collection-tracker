@@ -66,6 +66,10 @@ describe('buildSearchUrl', () => {
     const url = new URL(buildSearchUrl({ kind: 'text', artist: "Guns N' Roses", title: 'Say "Hi"' }))
     expect(url.searchParams.get('query')).toBe('artist:"Guns N\' Roses" AND release:"Say \\"Hi\\""')
   })
+  it('escapes backslashes', () => {
+    const url = new URL(buildSearchUrl({ kind: 'text', artist: 'AC\\DC', title: '' }))
+    expect(url.searchParams.get('query')).toBe('artist:"AC\\\\DC"')
+  })
   it('omits empty parts', () => {
     const url = new URL(buildSearchUrl({ kind: 'text', artist: '', title: 'Rumours' }))
     expect(url.searchParams.get('query')).toBe('release:"Rumours"')

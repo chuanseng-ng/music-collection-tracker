@@ -1,3 +1,4 @@
+import { createThrottle } from '../_shared/throttle.ts'
 import { buildSearchUrl, mapSearchResponse, MB_USER_AGENT, parseLookupRequest } from '../_shared/musicbrainz.ts'
 
 const CORS_HEADERS = {
@@ -15,12 +16,7 @@ function json(body: unknown, status = 200): Response {
 
 // Per-isolate throttle (≥1.1 s between calls). Phase 1 replaces this with a
 // database-backed throttle that holds across isolates, plus a release cache.
-let lastCallAt = 0
-async function throttle(): Promise<void> {
-  const wait = lastCallAt + 1100 - Date.now()
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
-  lastCallAt = Date.now()
-}
+const throttle = createThrottle(1100)
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS })
@@ -40,6 +36,7 @@ Deno.serve(async (req) => {
   try {
     res = await fetch(buildSearchUrl(parsed.value), {
       headers: { 'User-Agent': MB_USER_AGENT, Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
     })
   } catch {
     return json({ error: "Couldn't reach MusicBrainz. Try again, or enter the details manually." }, 502)
@@ -47,5 +44,11 @@ Deno.serve(async (req) => {
   if (res.status === 503) return json({ error: 'MusicBrainz is busy. Try again in a moment.' }, 503)
   if (!res.ok) return json({ error: `MusicBrainz error ${res.status}` }, 502)
 
-  return json({ candidates: mapSearchResponse(await res.json()) })
+  let payload: unknown
+  try {
+    payload = await res.json()
+  } catch {
+    return json({ error: 'MusicBrainz returned an unexpected response.' }, 502)
+  }
+  return json({ candidates: mapSearchResponse(payload) })
 })
