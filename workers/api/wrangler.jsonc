@@ -23,8 +23,8 @@
   "r2_buckets": [{ "binding": "COVERS", "bucket_name": "covers" }],
   "vars": {
     // Filled in by the owner in Task 6 (not secrets: both are visible in every Access token).
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_TEAM_DOMAIN": "https://flat-water-2ce4.cloudflareaccess.com",
+    "ACCESS_AUD": "3bf4915947a8b7f467d1253e3df859f21a1c52500d751d7a25570f155aa643eb"
   },
   // Workers Logs: per-invocation CPU time is read from here (see docs/spikes/cloudflare-spike-results.md).
   "observability": { "enabled": true, "head_sampling_rate": 1 }
