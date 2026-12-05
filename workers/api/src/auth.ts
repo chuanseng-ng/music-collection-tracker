@@ -31,7 +31,10 @@ export async function verifyAccessRequest(
 ): Promise<AuthResult> {
   if (!isAccessConfigured(config)) return { ok: false, reason: 'not_configured' }
   const token = request.headers.get(ACCESS_JWT_HEADER)
-  if (!token) return { ok: false, reason: 'missing_token' }
+  if (!token) {
+    console.warn('access_auth_failed', { reason: 'missing_token' })
+    return { ok: false, reason: 'missing_token' }
+  }
   try {
     const { payload } = await jwtVerify(token, getKey, {
       issuer: config.teamDomain,
@@ -39,9 +42,19 @@ export async function verifyAccessRequest(
       algorithms: ['RS256'],
     })
     const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : ''
-    if (!email) return { ok: false, reason: 'invalid_token' }
+    if (!email) {
+      console.warn('access_auth_failed', { reason: 'invalid_token', code: 'no_email_claim' })
+      return { ok: false, reason: 'invalid_token' }
+    }
     return { ok: true, email }
-  } catch {
+  } catch (error) {
+    // Only jose's error code and failing claim name are logged, never the token, its payload or the email.
+    const { code, claim } = error as { code?: unknown; claim?: unknown }
+    console.warn('access_auth_failed', {
+      reason: 'invalid_token',
+      code: typeof code === 'string' ? code : undefined,
+      claim: typeof claim === 'string' ? claim : undefined,
+    })
     return { ok: false, reason: 'invalid_token' }
   }
 }

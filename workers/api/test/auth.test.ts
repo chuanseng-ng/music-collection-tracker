@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { verifyAccessRequest } from '../src/auth'
 import { AUD, createTokenFactory, TEAM_DOMAIN, type TokenFactory } from './accessTokens'
 
@@ -86,5 +86,34 @@ describe('verifyAccessRequest', () => {
       ok: false,
       reason: 'not_configured',
     })
+  })
+})
+
+describe('verifyAccessRequest logging', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('logs the jose code and claim for a wrong aud, without the token or email', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const token = await tokens.sign({ aud: 'some-other-app', email: 'secret.person@example.com' })
+    await verifyAccessRequest(requestWith(token), config, tokens.keys)
+    expect(warn).toHaveBeenCalledTimes(1)
+    const [label, detail] = warn.mock.calls[0] as [string, Record<string, unknown>]
+    expect(label).toBe('access_auth_failed')
+    expect(detail).toMatchObject({ reason: 'invalid_token', code: 'ERR_JWT_CLAIM_VALIDATION_FAILED', claim: 'aud' })
+    const logged = JSON.stringify(warn.mock.calls)
+    expect(logged).not.toContain(token)
+    expect(logged).not.toContain('secret.person')
+  })
+
+  it('logs a bad signature with its code', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await verifyAccessRequest(requestWith(await tokens.signWithUntrustedKey('a@example.com')), config, tokens.keys)
+    expect(warn.mock.calls[0]?.[1]).toMatchObject({ reason: 'invalid_token', code: expect.stringMatching(/^ERR_/) })
+  })
+
+  it('logs a missing token', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await verifyAccessRequest(requestWith(), config, tokens.keys)
+    expect(warn.mock.calls[0]).toEqual(['access_auth_failed', { reason: 'missing_token' }])
   })
 })

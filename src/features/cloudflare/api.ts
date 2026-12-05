@@ -23,9 +23,10 @@ export type Me = { email: string; userId: string }
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   // redirect: 'manual' — when the Access session has expired, Access answers with a redirect to its
   // sign-in page. Following it from fetch() would fail on CORS; 'manual' turns it into an
-  // 'opaqueredirect' response we can recognise.
+  // 'opaqueredirect' response we can recognise. A 401 from the Worker itself is different: Access let
+  // the request through but the token was rejected (wrong AUD, team domain or keys), so it is an ApiError.
   const res = await fetch(path, { ...init, credentials: 'same-origin', redirect: 'manual' })
-  if (res.type === 'opaqueredirect' || res.status === 401) throw new SessionExpiredError()
+  if (res.type === 'opaqueredirect') throw new SessionExpiredError()
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string }
     throw new ApiError(res.status, body.error ?? 'http_error')

@@ -38,11 +38,21 @@ describe('CloudflareSpikePage', () => {
     expect(screen.getByText('Display mode: browser tab')).toBeInTheDocument()
   })
 
-  it('offers "Sign in again" when the Access session has expired', async () => {
-    mockApi({ 'GET /api/me': () => Response.json({ error: 'unauthenticated' }, { status: 401 }) })
+  it('offers "Sign in again" when Access redirects an expired session', async () => {
+    fetchMock.mockResolvedValue({ type: 'opaqueredirect', status: 0, ok: false } as Response)
+    vi.stubGlobal('fetch', fetchMock)
     render(<CloudflareSpikePage />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Your sign-in has expired.')
     expect(screen.getByRole('button', { name: 'Sign in again' })).toBeInTheDocument()
+  })
+
+  it('explains a rejected token (401 from the Worker) without the "Sign in again" loop', async () => {
+    mockApi({ 'GET /api/me': () => Response.json({ error: 'unauthenticated' }, { status: 401 }) })
+    render(<CloudflareSpikePage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The server rejected your sign-in (check Access settings). See Workers Logs: access_auth_failed',
+    )
+    expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeInTheDocument()
   })
 
   it('creates a test item and remembers it', async () => {

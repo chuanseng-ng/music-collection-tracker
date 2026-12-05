@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { coverUrl, createSpikeItem, getMe, SessionExpiredError, uploadCover } from '../../features/cloudflare/api'
+import { ApiError, coverUrl, createSpikeItem, getMe, SessionExpiredError, uploadCover } from '../../features/cloudflare/api'
 import { prepareCoverImage } from '../../features/photos/prepareImage'
 
 const ITEM_KEY = 'cf-spike-item-id'
@@ -22,6 +22,8 @@ export function CloudflareSpikePage() {
 
   function fail(e: unknown) {
     if (e instanceof SessionExpiredError) setExpired(true)
+    else if (e instanceof ApiError && e.status === 401)
+      setError('The server rejected your sign-in (check Access settings). See Workers Logs: access_auth_failed')
     else setError(e instanceof Error ? e.message : String(e))
   }
 

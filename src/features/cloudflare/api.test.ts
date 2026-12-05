@@ -25,9 +25,12 @@ describe('cloudflare spike api client', () => {
     await expect(getMe()).rejects.toBeInstanceOf(SessionExpiredError)
   })
 
-  it('treats a 401 from the Worker as an expired session', async () => {
+  it('maps a 401 from the Worker to ApiError(401, unauthenticated): the token was rejected, not expired', async () => {
     stubFetch(Response.json({ error: 'unauthenticated' }, { status: 401 }))
-    await expect(getMe()).rejects.toBeInstanceOf(SessionExpiredError)
+    const error = await getMe().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).not.toBeInstanceOf(SessionExpiredError)
+    expect(error).toMatchObject({ status: 401, code: 'unauthenticated' })
   })
 
   it('surfaces other errors with the Worker error code', async () => {
