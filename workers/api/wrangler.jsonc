@@ -16,7 +16,7 @@
     {
       "binding": "DB",
       "database_name": "music-collection-tracker",
-      // database_id is added by the owner's setup (not a secret).
+      "database_id": "f2c783b6-c135-41a8-bb49-6c29b3c7fd4c",
       "migrations_dir": "migrations"
     }
   ],
