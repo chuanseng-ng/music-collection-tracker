@@ -55,9 +55,18 @@ describe('lookupReleases', () => {
     await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(GENERIC)
   })
 
-  it('uses the generic message for a 4xx without a message (e.g. 401 unauthenticated)', async () => {
+  it('tells the owner the sign-in was rejected on a 401 unauthenticated', async () => {
     stubFetch(Response.json({ error: 'unauthenticated' }, { status: 401 }))
-    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(GENERIC)
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(
+      'The server rejected your sign-in (check Access settings).',
+    )
+  })
+
+  it('tells the owner the sign-in settings are missing on a 500 access_not_configured', async () => {
+    stubFetch(Response.json({ error: 'access_not_configured' }, { status: 500 }))
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(
+      "The server's sign-in settings are missing (Access team domain or AUD not set).",
+    )
   })
 
   it('uses the generic message when the network fails', async () => {

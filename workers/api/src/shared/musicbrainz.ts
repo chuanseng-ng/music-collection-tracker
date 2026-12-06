@@ -59,10 +59,8 @@ interface MbRelease {
 }
 
 export function parseLookupRequest(
-  body: unknown,
+  b: Record<string, unknown>,
 ): { ok: true; value: LookupRequest } | { ok: false; error: string } {
-  if (typeof body !== 'object' || body === null) return { ok: false, error: 'Expected a JSON object' }
-  const b = body as Record<string, unknown>
   if (typeof b.barcode === 'string') {
     const hit = normalizeBarcode(b.barcode)
     return hit ? { ok: true, value: { kind: 'barcode', barcode: hit.code } } : { ok: false, error: 'Invalid barcode' }

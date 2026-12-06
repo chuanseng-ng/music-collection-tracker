@@ -30,7 +30,8 @@ npx wrangler deploy --dry-run --config workers/api/wrangler.jsonc
 ```
 
 ## Deploy (owner)
-Deploys are manual: `npm ci`, then `npm run cf:deploy`. Pass `--config workers/api/wrangler.jsonc` to any other
+Deploys are manual: `npm ci`, then `npm run cf:deploy`. Whenever there are new migrations, run
+`npm run cf:migrate:remote` first, before `npm run cf:deploy`. Pass `--config workers/api/wrangler.jsonc` to any other
 `wrangler` command. Never edit the Worker's variables in the dashboard: `wrangler deploy` overwrites them from
 `workers/api/wrangler.jsonc`. First-time setup: Task 4 of
 [the Phase 0 Cloudflare rework plan](docs/superpowers/plans/2026-12-06-phase-0-cloudflare-rework.md).

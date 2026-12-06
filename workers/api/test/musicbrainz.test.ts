@@ -47,9 +47,8 @@ describe('parseLookupRequest', () => {
       value: { kind: 'text', artist: 'Björk', title: '' },
     })
   })
-  it('rejects an empty request, non-objects and over-long text', () => {
+  it('rejects an empty request and over-long text', () => {
     expect(parseLookupRequest({})).toMatchObject({ ok: false })
-    expect(parseLookupRequest(null)).toMatchObject({ ok: false })
     expect(parseLookupRequest({ title: 'x'.repeat(201) })).toMatchObject({ ok: false })
   })
 })
