@@ -55,7 +55,7 @@
 | **Sign-in methods (2026-12-06)** | **One-time PIN only for v1.** Google/Apple sign-in is revisited after v1, if waiting for PINs annoys people |
 | **Invite link (2026-12-06)** | After typing the email, the owner gets an **invite link with Share/Copy** and sends it however they like (WhatsApp, SMS…). **The app sends no email** |
 | **Joining (2026-12-06)** | **The invitee confirms.** After signing in they see "Join *Household*?" with **Accept** and **Decline**. Decline leaves them with a personal collection only |
-| **Invite clean-up (2026-12-06)** | On revoke or expiry, the email is removed from the Access list **only if that invite added it**. The app records, per invite, whether the email was already on the list. Expired invites are cleaned up by the **daily cron job** (the same one as the trash purge) |
+| **Invite clean-up (2026-12-06)** | On revoke or expiry, the email is removed from the Access list ~~**only if that invite added it**~~ *(refined 2026-12-06: see "Email removal" below)*. The app records, per invite, whether the email was already on the list. Expired invites are cleaned up by the **daily cron job** (the same one as the trash purge) |
 | **Removing a person (2026-12-06)** | v1: the owner (admin) does it **in the Cloudflare dashboard**: remove the email from the Access list and revoke the session. Data clean-up is a **documented manual step**. No in-app admin screen |
 | **App access without a household (2026-12-06)** | The admin adds the email **by hand in the dashboard**. No in-app "invite to the app" feature |
 | **User cap (2026-12-06)** | The app counts the allow-list and **refuses new invites at 50**, with a clear "user limit reached" message |
@@ -67,6 +67,9 @@
 | **Mail scanners (2026-12-06)** | A known risk, **no fallback in v1** (Gmail tested fine). An affected person can use another email address |
 | **Offline after expiry (2026-12-06)** | **Phase 4 starts with a small spike** proving the installed app opens offline from the service worker after the session expires. If it can't, decide then |
 | **Workers Paid trigger (2026-12-06)** | Move to Workers Paid ($5/month) if Observability ever shows an **`exceededCpu`** outcome or a request that fails for lack of CPU |
+| **Email removal (2026-12-06)** | On revoke or expiry, the email is removed from the Access list **only if that invite added it and nothing else needs the email**: no other pending invite for it, no household membership and no items |
+| **Unanswered invite (2026-12-06)** | If the invitee signed in but never accepted or declined and the invite expires, the daily job removes the email from the Access list **and deletes the empty account**, but only if the user has no items and no household membership. If they added anything, they keep access |
+| **Forwarded invite links (2026-12-06)** | **Only the invited email can accept** an invite link. Anyone else who opens it can't join |
 | **Member leaves (2026-12-06)** | **The owner's choice stays:** "return to the member's personal collection" or "keep in the household, labelled with the former member's name". Phase 2 builds "return" too (the spike built only "keep") |
 
 **Left out for now:** AI cover recognition, data export, Google/Apple sign-in, choosing other currencies, value/price tracking, loan tracking, stats, pressing details (catalog number, runout, colour vinyl). The data model leaves room for all of them.
@@ -118,7 +121,9 @@ Marketplace, prices or value, social or public profiles, streaming, native apps,
 - Create a household (you become the owner). **Invite by email:** the owner types the invitee's email. The app adds it to the sign-in allow-list and creates a **single-use invite that expires after 48 hours**. The owner then gets an **invite link with Share/Copy** and sends it however they like (WhatsApp, SMS…); the app sends no email. The suggested invite message includes "The sign-in code can take 1–2 minutes to arrive; check spam".
 - The invitee opens the link, signs in with a PIN and sees **"Join *Household*?" with Accept and Decline**. Accept joins them as a member; Decline leaves them with a personal collection only. Either way the invite is used up.
 - **User cap:** the app counts the allow-list and refuses new invites once it holds 50 emails, with a clear "user limit reached" message.
-- Owner can revoke unused invites, remove members and rename the household. Revoking an invite, or letting it expire, removes the email from the allow-list **only if that invite added it** (the app records whether the email was already on the list).
+- Owner can revoke unused invites, remove members and rename the household. Revoking an invite, or letting it expire, removes the email from the allow-list **only if that invite added it **and** nothing else needs the email: no other pending invite for it, no household membership and no items** (the app records whether the email was already on the list).
+- **Unanswered invite:** if the invitee signed in but never answered "Join *Household*?" and the invite expires, the daily job removes the email and deletes the empty account, but only if they have no items and no household membership. If they added anything, they keep access.
+- **Only the invited email can accept** an invite link; anyone else who opens it can't join.
 - **Member leaves or is removed:** the owner is asked what to do with that member's items: *return them to the member's personal collection* or *keep them in the household* (the item stays labelled with the former member's name). Both options are built in Phase 2. The member's email stays on the allow-list, because they still have a personal collection.
 - **Owner leaves:** ownership passes automatically to the member with the earliest `joined_at`. If no members remain, show a warning, then delete the household. Its items go back to their owners' personal collections and the wishlist is discarded.
 - *Done when:* a second account joins through an email invite (link → PIN → Accept), and owner transfer and the last-member delete work as described.
@@ -180,11 +185,13 @@ Marketplace, prices or value, social or public profiles, streaming, native apps,
 | Owner leaves, two members joined at the same second | Tie-break by user ID (lowest wins), so the result is always the same. |
 | Owner is the last member | Double confirmation → household deleted → items go to their owners' personal collections; trash and wishlist are discarded. |
 | Two household changes at the same moment (e.g. someone joins while the owner leaves) | Each change runs as one all-or-nothing D1 batch that re-checks what it read first. If anything changed, the whole batch is refused and nothing changes; the person retries. |
-| Invite sent to the wrong email | Owner revokes it. The email is removed from the allow-list if that invite added it. |
+| Invite sent to the wrong email | Owner revokes it. The email is removed from the allow-list if that invite added it and nothing else needs it (no other pending invite, membership or items). |
 | Invitee not signed in yet | Opening the invite link shows Access's PIN page first; after the PIN, the invitee sees "Join *Household*?" with Accept and Decline. |
 | Invitee declines | They stay signed in with a personal collection only; the invite is used up. |
-| Invite link forwarded to someone else | The invite is for the typed email. Someone not on the allow-list can't sign in at all; someone who is signed in with a different email can't accept it. |
-| Invite expires (48 h) or is revoked before use | The invite can no longer be used. The daily cron job cleans up expired invites. The email is removed from the allow-list **only if that invite added it**, so someone who was already on the list (e.g. a member of another household) is never locked out. |
+| Invite link forwarded to someone else | The invite is for the typed email. Someone not on the allow-list can't sign in at all; someone who is signed in with a different email can't accept it: **only the invited email can accept** (owner decision). |
+| Invite expires (48 h) or is revoked before use | The invite can no longer be used. The daily cron job cleans up expired invites. The email is removed from the allow-list **only if that invite added it **and** nothing else needs the email: no other pending invite for it, no household membership and no items**, so nobody who was already on the list, is in a household or has a collection is locked out. |
+| Invitee signed in but never accepted or declined, and the invite expires | The daily job removes the email and deletes the empty account, but only if the user has no items and no household membership (and the removal rule above allows it). If they added anything, they keep access. |
+| Two invites for the same email (e.g. from two households) | Revoking or expiring one doesn't remove the email while the other is still pending, or once the person has joined a household or added items. |
 | Someone not invited tries to sign in | Access refuses: only allow-listed emails get in. There is no open sign-up, so strangers can't use up seats. |
 | 50-user cap (Zero Trust Free) | The app counts the allow-list and refuses new invites at 50, with a clear "user limit reached" message. Going past 50 would need a paid Zero Trust plan. |
 | User is invited while already a member | No-op, with "You're already in *Family*". |
@@ -337,7 +344,7 @@ items(id TEXT,                       -- UUID created on device
 batch_guard(ok INTEGER CHECK (ok = 1))   -- always empty; makes a db.batch() conditional
 ```
 
-Compared with v0.2: `profiles` is merged into `users` (there is no `auth.users`); the `collections` table is replaced by `items.household_id` (NULL means personal), as in the spike; `photo_path` becomes `photo_key`; invites are tied to an **email** (the shared link only points at the invite; the signed-in email must match), and record whether they added the email to the Access list and whether they were accepted or declined; `batch_guard` is new. The lookup throttle and any other small Worker state also live in D1.
+Compared with v0.2: `profiles` is merged into `users` (there is no `auth.users`); the `collections` table is replaced by `items.household_id` (NULL means personal), as in the spike; `photo_path` becomes `photo_key`; invites are tied to an **email** (the shared link only points at the invite; only the invited email can accept it), and record whether they added the email to the Access list and whether they were accepted or declined; `batch_guard` is new. The lookup throttle and any other small Worker state also live in D1.
 
 **Indexes:** `items(household_id)` (from the spike), plus indexes for listing a collection: `(household_id, deleted_at, …)` and `(owner_user_id, household_id, deleted_at)`, `items(created_at)`, `releases(barcode)`. The Postgres trigram + unaccent indexes are not needed: sorting and search run in the browser (see §4.2).
 
@@ -357,9 +364,9 @@ Compared with v0.2: `profiles` is merged into `users` (there is no `auth.users`)
 - **Add (online):** scan → `/api/lookup` (cache → MusicBrainz) → pick → duplicate check (across visible collections) → insert → optional photo upload (`PUT /api/items/:id/photo` → access check → R2; the old photo is deleted after the new one is stored).
 - **Add (offline):** save to Dexie + outbox (item + photo blob) → when back online (and signed in), push in order → the Worker checks again → conflicts and rejections shown in a "Sync issues" list.
 - **Sort and search:** the app loads the whole collection (under 500 items) and sorts and searches it in the browser with `Intl.Collator`; Phase 4 does the same over the local copy.
-- **Invite:** owner types an email → the Worker checks the 50-user cap, adds the email to the Access allow-list through the Cloudflare API (recording whether it was already there) and creates a single-use `household_invites` row (48 h) → the owner gets an invite link and shares it (Share/Copy) → the invitee opens it and signs in with a PIN → "Join *Household*?" → Accept joins / Decline stays personal-only; the invite is used up. On revoke, or expiry (found by the daily cron job), the email is removed from the list only if that invite added it.
+- **Invite:** owner types an email → the Worker checks the 50-user cap, adds the email to the Access allow-list through the Cloudflare API (recording whether it was already there) and creates a single-use `household_invites` row (48 h) → the owner gets an invite link and shares it (Share/Copy) → the invitee opens it and signs in with a PIN → "Join *Household*?" → Accept joins / Decline stays personal-only; the invite is used up. On revoke, or expiry (found by the daily cron job), the email is removed from the list only if that invite added it **and** nothing else needs the email: no other pending invite for it, no household membership and no items. On expiry, if the invitee had signed in without answering, their empty account (no items, no membership) is deleted too.
 - **Leave household:** the Worker reads the plan (role, member count, successor), then runs the whole leave as **one `db.batch()`** with `batch_guard`: owner transfer, last-member delete, or `former_member_name` labelling. If anything changed since the plan was read, the batch is refused and nothing changes.
-- **Scheduled (Worker cron triggers):** daily: trash purge (items deleted more than 30 days ago, with their R2 photos) and expired-invite clean-up; weekly: read every table, write one JSON file to `mct-backups`, delete files older than 8 weeks.
+- **Scheduled (Worker cron triggers):** daily: trash purge (items deleted more than 30 days ago, with their R2 photos) and expired-invite clean-up (remove the email from the Access list when the rules in F2 allow it; delete the invitee's account if it is empty: no items, no membership); weekly: read every table, write one JSON file to `mct-backups`, delete files older than 8 weeks.
 - **Removing a person (admin, v1):** Cloudflare dashboard → remove the email from the Access list and revoke the session → documented manual data clean-up.
 
 ### 4.3 Cost (your size)
@@ -414,7 +421,7 @@ None of these is realistic for a private collection of under 500 items.
 ## 6. Final settings (confirmed)
 | Setting | Decision |
 |---|---|
-| Invites | **By email**, **single use**, unused invites **expire after 48 hours**, owner can revoke unused invites. Shared as a link (Share/Copy); the app sends no email. The invitee **accepts or declines**. Revoke or expiry removes the email from the Access list **only if that invite added it**; expired invites are cleaned up by the daily cron |
+| Invites | **By email**, **single use**, unused invites **expire after 48 hours**, owner can revoke unused invites. Shared as a link (Share/Copy); the app sends no email. The invitee **accepts or declines**. Only the invited email can accept. Revoke or expiry removes the email from the Access list **only if that invite added it **and** nothing else needs the email: no other pending invite for it, no household membership and no items**; expired invites are cleaned up by the daily cron, which also deletes an unanswered invitee's account if it is empty (no items, no membership) |
 | User cap | **50** (Zero Trust Free). The app refuses new invites at 50 ("user limit reached") |
 | Removing a person / app access without a household | **Admin, in the Cloudflare dashboard** (Access list + revoke session); data clean-up is a documented manual step. No in-app admin screen |
 | Cloudflare plans | **Workers Free, D1 Free, R2 Standard (free allowance), Zero Trust Free**. Move to Workers Paid ($5/month) if Observability ever shows `exceededCpu` or a request failing for lack of CPU |
@@ -435,12 +442,3 @@ None of these is realistic for a private collection of under 500 items.
 | Backups | **R2's own durability + a weekly export** (Worker cron: every table as one JSON file to `mct-backups`, 8 weeks kept, no extra API token). Covers are not copied to a backup bucket |
 | Sort and search | In the browser, whole collection loaded, `Intl.Collator` |
 | Supabase | **Removed.** No Supabase project, keys, keep-alive or Edge Functions |
-
----
-
-## 7. Open questions (v0.3)
-
-Raised by the owner's answers of 2026-12-06. Not guessed; each needs an answer before Phase 2's plan.
-
-1. **Invitee signs in but neither accepts nor declines within 48 hours.** The invite expires, and if it added the email, the daily job removes it from the Access list. But they have signed in, so a `users` row (an empty personal collection) already exists. Is the email removed anyway (and the row left, or deleted)? Or does signing in count as keeping the email?
-2. **Two pending invites for the same new email** (from two households). The first invite adds the email; the second finds it already on the list. If the first is revoked or expires while the second is still pending, or after the person accepted the second, the email is removed: the second invite can't be used, or a member is locked out. Should removal wait until no other pending invite or membership needs that email?
