@@ -15,16 +15,11 @@ export default mergeConfig(
             // Process only index.css so the contrast test can read it via ?raw; other CSS stays stubbed.
             css: { include: [/index\.css/] },
             setupFiles: ['./src/test/setup.ts'],
-            include: ['src/**/*.test.{ts,tsx}', 'workers/maintenance/**/*.test.ts'],
-            env: {
-              // Dummy values so modules that read env can load in tests. Not secrets.
-              VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
-              VITE_SUPABASE_ANON_KEY: 'test-anon-key-not-a-secret-0000',
-            },
+            include: ['src/**/*.test.{ts,tsx}'],
           },
         },
         {
-          // Cloudflare spike API Worker: plain Node + local D1/R2 from wrangler's getPlatformProxy.
+          // The API Worker: plain Node + local D1/R2 from wrangler's getPlatformProxy.
           // Not @cloudflare/vitest-pool-workers: its latest release needs vitest ^4.1.
           test: {
             name: 'worker',

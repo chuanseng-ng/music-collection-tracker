@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-06** by [the Phase 0 Cloudflare rework plan](2026-12-06-phase-0-cloudflare-rework.md) (PRD v0.3 moved the backend from Supabase to Cloudflare). Kept unchanged as history.
+
 # Phase 0 – Setup & Spike Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

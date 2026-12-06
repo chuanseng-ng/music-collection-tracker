@@ -5,7 +5,7 @@ import { NotFoundPage } from '../pages/NotFoundPage'
 import { AppShell } from './AppShell'
 import { RouteLoading } from './RouteLoading'
 
-// Spike pages pull in zxing, supabase-js and the image libraries, so they load on demand
+// Spike pages pull in zxing and the image libraries, so they load on demand
 // (react-router `lazy`) to keep them out of the main chunk.
 
 export const routes: RouteObject[] = [
