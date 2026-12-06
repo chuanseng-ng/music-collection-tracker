@@ -1,4 +1,5 @@
--- Cloudflare spike schema (D1 / SQLite). Minimal subset of PRD section 4.1.
+-- Initial schema (D1 / SQLite), as built and tested in the Cloudflare spike. Minimal subset of PRD
+-- section 4.1: Phase 1 adds the rest in new migration files, never by editing this one once applied.
 -- Statements are split on semicolons by the test harness, so never put a semicolon in a comment.
 
 CREATE TABLE users (

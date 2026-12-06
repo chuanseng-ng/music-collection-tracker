@@ -1,10 +1,14 @@
 export type AccessibleItem = { id: string; photoKey: string | null }
 
 /**
- * The item if `userId` may see and change its photo: a personal item (no household) is owner-only;
- * once an item is in a household's collection, only CURRENT members of that household may, so a
- * member who left loses access even though they still own the row. Trashed items count as missing. Null otherwise, so callers
- * answer 404 and never reveal that an item exists.
+ * The item if `userId` may see and change its photo. Trashed items count as missing. Null otherwise,
+ * so callers answer 404 and never reveal that an item exists.
+ *
+ * PRD v0.3: a photo follows its item's visibility. Until Phase 2 adds the per-person collection
+ * visibility setting, every personal collection is private, so the rule is:
+ * - a personal item (no household): its owner only;
+ * - a household item: CURRENT members of that household only, so a member who left loses access
+ *   even though they still own the row.
  */
 export async function findAccessibleItem(db: D1Database, itemId: string, userId: string): Promise<AccessibleItem | null> {
   const row = await db

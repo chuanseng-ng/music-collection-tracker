@@ -27,7 +27,7 @@ describe('worker scaffold', () => {
     expect(await res.json()).toEqual({ error: 'not_found' })
   })
 
-  it('has the spike schema in local D1', async () => {
+  it('has the initial schema in local D1', async () => {
     const { results } = await h.env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('users', 'households', 'household_members', 'items', 'batch_guard') ORDER BY name",
     ).all<{ name: string }>()
