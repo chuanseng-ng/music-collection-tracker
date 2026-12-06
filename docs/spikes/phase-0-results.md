@@ -16,13 +16,13 @@ and photo preparation need no backend; they were never run, so run them in the s
 | R2 `mct-backups` exists, same checks, and is not bound to the Worker | OK, private, not bound |
 | `npm run cf:deploy` printed `https://music-collection-tracker.<subdomain>.workers.dev` | OK |
 | Before Access: `/api/health` → `{"ok":true}`, `/api/me` → `{"error":"access_not_configured"}` | OK |
-| Worker → **Access** tab → "Protect this Worker behind Access", Scope **All traffic** | OK (owner) |
-| Reusable policy `mct-users`: Allow, Include → Emails = owner's email only. No "Email domain" or "Cloudflare account" policy attached | OK (owner) |
-| Login methods on the application: One-time PIN only | OK (owner) |
-| Application session duration 1 week; Zero Trust global session timeout 1 week | OK (owner) |
+| Worker → **Access** tab → "Protect this Worker behind Access", Scope **All traffic** | OK |
+| Reusable policy `mct-users`: Allow, Include → Emails = owner's email only. No "Email domain" or "Cloudflare account" policy attached | OK |
+| Login methods on the application: One-time PIN only | OK |
+| Application session duration 1 week; Zero Trust global session timeout 1 week | OK |
 | Right after enabling Access: `curl -sI <url>/api/me` → 302 to `<team>.cloudflareaccess.com`, or 403; never an app response | OK |
-| After the vars commit and redeploy: a private window shows the PIN page; `/spike/cloudflare` shows "Signed in as …" | OK (owner) |
-| Worker Settings: no preview URLs; no Cron Triggers | OK (owner) |
+| After the vars commit and redeploy: a private window shows the PIN page; `/spike/cloudflare` shows "Signed in as …" | OK |
+| Worker Settings: no preview URLs; no Cron Triggers | OK |
 | Any dashboard label that differed from the runbook | None reported |
 
 ## Barcode scanning (/spike/scan)
@@ -52,12 +52,12 @@ Network tab during compression: every request goes to this site's own origin (th
 ## MusicBrainz lookup (/spike/lookup), now `GET /api/lookup` on the Worker
 | Case | Result |
 |---|---|
-| Common CD barcode | OK (owner) |
-| Vinyl barcode (UPC-A, 12 digits) | OK (owner) |
-| Old record, text search only | OK (owner) |
-| Cassette text search | OK (owner) |
-| Two quick searches → second throttled ~1 s | OK (owner) |
-| Empty / invalid input shows the server's message (not "check your connection") | OK (owner) |
+| Common CD barcode | OK |
+| Vinyl barcode (UPC-A, 12 digits) | OK |
+| Old record, text search only | OK |
+| Cassette text search | OK |
+| Two quick searches → second throttled ~1 s | OK |
+| Empty / invalid input shows the server's message (not "check your connection") | OK |
 | Workers Logs: CPU time of a `/api/lookup` request (waiting on MusicBrainz doesn't count); any `exceededCpu`? | Not recorded |
 
 ## Cover upload via R2 (/spike/cloudflare)
@@ -74,11 +74,11 @@ Network tab during compression: every request goes to this site's own origin (th
 ## Spike teardown (only after every required row above is OK)
 | Resource | Deleted? |
 |---|---|
-| Worker `music-collection-tracker-spike` | |
-| D1 `music-collection-tracker-spike` | |
-| R2 bucket `covers` (emptied first) | |
-| Spike Access application (`music-collection-tracker-spike` workers.dev) and the `spike-owner-only` policy | |
-| Maintenance worker `music-collection-tracker-maintenance` and any Supabase project, if either was ever created | |
+| Worker `music-collection-tracker-spike` | Deleted |
+| D1 `music-collection-tracker-spike` | Deleted |
+| R2 bucket `covers` (emptied first) | Deleted |
+| Spike Access application (`music-collection-tracker-spike` workers.dev) and the `spike-owner-only` policy | Deleted |
+| Maintenance worker `music-collection-tracker-maintenance` and any Supabase project, if either was ever created | Not created, nothing to delete |
 
 ## Decisions for Phase 1
 - Anything that failed above, and the chosen fix: nothing failed.
