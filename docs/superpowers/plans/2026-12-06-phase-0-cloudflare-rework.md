@@ -12,9 +12,9 @@
 
 **Branch:** `feat/phase-0-setup-and-spike` (PR #2). The Cloudflare spike (PR #4) is already merged into it.
 
-## Questions for the owner
+## Questions for the owner (answered 2026-12-06)
 
-None of these blocks Tasks 1–3. The plan follows each **recommendation**. Say if you want the other option, and the task it names changes.
+The owner chose the **recommendation** on all six questions (Q1 Emails in the policy for now, Q2 remove zod, Q3 run every device-test row, Q4 create `mct-backups` now with no binding, Q5 accept no local API for Phase 0, Q6 throttle and cache in Phase 1). The plan below already follows them.
 
 - **Q1. Access policy shape (Task 4).** The binding brief says a reusable policy **Allow, Include → Emails**. PRD §0 says "Include = an email list", and Phase 2's invites will add emails to the allow-list through the Cloudflare API.
   - A: **Include → Emails** with your email, as the brief says. Phase 2 decides how the invite API edits the allow-list. It could switch the policy to a Zero Trust **List** then, which is a dashboard change.
