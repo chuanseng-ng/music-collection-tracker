@@ -26,8 +26,8 @@
     // Set by the owner's setup for the production Access app. Not secrets: the team domain is shown
     // on the Access login redirect, the AUD is in every token. Empty = the API fails closed.
     // Never edit these in the dashboard: `wrangler deploy` overwrites them from this file.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_TEAM_DOMAIN": "https://flat-water-2ce4.cloudflareaccess.com",
+    "ACCESS_AUD": "afbe561da6292e22a4ce9554813bd24a82a7cc0eca202b8a0735b7b72f2c4c5f"
   },
   // Workers Logs: per-invocation CPU time is read from here (see docs/spikes/cloudflare-spike-results.md).
   "observability": { "enabled": true, "head_sampling_rate": 1 }
