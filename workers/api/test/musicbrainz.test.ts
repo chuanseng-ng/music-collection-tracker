@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSearchUrl, mapFormat, mapSearchResponse, parseLookupRequest, summarizeMedia } from './musicbrainz.ts'
+import { buildSearchUrl, mapFormat, mapSearchResponse, parseLookupRequest, summarizeMedia } from '../src/shared/musicbrainz'
 
 const SAMPLE = {
   releases: [

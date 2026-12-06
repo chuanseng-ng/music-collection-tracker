@@ -1,52 +1,73 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SessionExpiredError } from '../cloudflare/api'
+import { lookupPath, lookupReleases } from './lookup'
 
-const invoke = vi.fn()
-vi.mock('../../lib/supabase', () => ({ supabase: { functions: { invoke } } }))
+const fetchMock = vi.fn<typeof fetch>()
+const GENERIC = 'Lookup failed. Check your connection, or enter the details manually.'
 
-const { lookupReleases } = await import('./lookup')
+function stubFetch(response: Response | Partial<Response>) {
+  fetchMock.mockResolvedValue(response as Response)
+  vi.stubGlobal('fetch', fetchMock)
+}
+
+afterEach(() => {
+  fetchMock.mockReset()
+  vi.unstubAllGlobals()
+})
+
+describe('lookupPath', () => {
+  it('puts a barcode in the query', () => {
+    expect(lookupPath({ barcode: '036000291452' })).toBe('/api/lookup?barcode=036000291452')
+  })
+  it('encodes artist and title, and leaves out empty ones', () => {
+    expect(lookupPath({ artist: 'Björk', title: 'Post & More' })).toBe(
+      '/api/lookup?artist=Bj%C3%B6rk&title=Post+%26+More',
+    )
+    expect(lookupPath({ artist: '', title: 'Rumours' })).toBe('/api/lookup?title=Rumours')
+  })
+})
 
 describe('lookupReleases', () => {
-  beforeEach(() => invoke.mockReset())
-
-  it('calls the musicbrainz-lookup function with the input as body', async () => {
-    invoke.mockResolvedValue({ data: { candidates: [{ mbid: 'x' }] }, error: null })
+  it('GETs /api/lookup on the same origin, without following redirects, and returns the candidates', async () => {
+    stubFetch(Response.json({ candidates: [{ mbid: 'x' }] }))
     await expect(lookupReleases({ barcode: '036000291452' })).resolves.toEqual([{ mbid: 'x' }])
-    expect(invoke).toHaveBeenCalledWith('musicbrainz-lookup', { body: { barcode: '036000291452' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/lookup?barcode=036000291452', {
+      credentials: 'same-origin',
+      redirect: 'manual',
+    })
   })
 
-  it('returns [] when the function returns no candidates', async () => {
-    invoke.mockResolvedValue({ data: {}, error: null })
+  it('returns [] when the Worker sends no candidates', async () => {
+    stubFetch(Response.json({}))
     await expect(lookupReleases({ title: 'x' })).resolves.toEqual([])
   })
 
-  it('throws a readable error when the function fails', async () => {
-    invoke.mockResolvedValue({ data: null, error: new Error('FunctionsHttpError') })
-    await expect(lookupReleases({ title: 'x' })).rejects.toThrow(
-      'Lookup failed. Check your connection, or enter the details manually.',
-    )
-  })
-
-  it('surfaces the server message on a 400 response', async () => {
-    const context = new Response(JSON.stringify({ error: 'Invalid barcode' }), { status: 400 })
-    invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
-    await expect(lookupReleases({ barcode: '123' })).rejects.toThrow('Invalid barcode')
-  })
-
   it.each([
+    [400, 'Invalid barcode'],
     [503, 'MusicBrainz is busy. Try again in a moment.'],
-    [405, 'Method not allowed'],
-    [429, 'Too many lookups'],
-  ])('surfaces the server message on a %i response', async (status, message) => {
-    const context = new Response(JSON.stringify({ error: message }), { status })
-    invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
+  ])('surfaces the Worker message on a %i response', async (status, message) => {
+    stubFetch(Response.json({ error: 'some_code', message }, { status }))
     await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(message)
   })
 
   it.each([500, 502])('uses the generic message on a %i response', async (status) => {
-    const context = new Response(JSON.stringify({ error: 'MusicBrainz error 500' }), { status })
-    invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
-    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(
-      'Lookup failed. Check your connection, or enter the details manually.',
-    )
+    stubFetch(Response.json({ error: 'musicbrainz_error', message: 'MusicBrainz error 500' }, { status }))
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(GENERIC)
+  })
+
+  it('uses the generic message for a 4xx without a message (e.g. 401 unauthenticated)', async () => {
+    stubFetch(Response.json({ error: 'unauthenticated' }, { status: 401 }))
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(GENERIC)
+  })
+
+  it('uses the generic message when the network fails', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(GENERIC)
+  })
+
+  it('passes an expired Access session through as SessionExpiredError', async () => {
+    stubFetch({ type: 'opaqueredirect', status: 0, ok: false })
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toBeInstanceOf(SessionExpiredError)
   })
 })

@@ -22,5 +22,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "supabase/functions/_shared", "supabase/functions/*/handler*.ts"]
+  "include": ["src", "workers/api/src/shared"]
 }

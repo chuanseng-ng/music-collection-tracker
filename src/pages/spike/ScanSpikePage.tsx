@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { barcodeSearchVariants } from '../../../supabase/functions/_shared/barcode.ts'
+import { barcodeSearchVariants } from '../../../workers/api/src/shared/barcode'
 import { BarcodeScanner } from '../../features/scan/BarcodeScanner'
 
 export function ScanSpikePage() {

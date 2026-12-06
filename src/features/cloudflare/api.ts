@@ -1,4 +1,4 @@
-/** Thin client for the Cloudflare spike Worker (same origin, behind Cloudflare Access). */
+/** Thin client for the app's Worker API (same origin, behind Cloudflare Access). */
 
 export class SessionExpiredError extends Error {
   constructor() {
@@ -10,17 +10,20 @@ export class SessionExpiredError extends Error {
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
-  constructor(status: number, code: string) {
+  /** The Worker's `message`, when it sends one meant for the person (e.g. from /api/lookup). */
+  readonly userMessage: string | null
+  constructor(status: number, code: string, userMessage: string | null = null) {
     super(`Request failed (${status}: ${code})`)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.userMessage = userMessage
   }
 }
 
 export type Me = { email: string; userId: string }
 
-async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   // redirect: 'manual' — when the Access session has expired, Access answers with a redirect to its
   // sign-in page. Following it from fetch() would fail on CORS; 'manual' turns it into an
   // 'opaqueredirect' response we can recognise. A 401 from the Worker itself is different: Access let
@@ -28,8 +31,10 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
   const res = await fetch(path, { ...init, credentials: 'same-origin', redirect: 'manual' })
   if (res.type === 'opaqueredirect') throw new SessionExpiredError()
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string }
-    throw new ApiError(res.status, body.error ?? 'http_error')
+    const body = (await res.json().catch(() => ({}))) as { error?: unknown; message?: unknown }
+    const code = typeof body.error === 'string' ? body.error : 'http_error'
+    const message = typeof body.message === 'string' && body.message ? body.message : null
+    throw new ApiError(res.status, code, message)
   }
   return res
 }

@@ -1,4 +1,4 @@
-import { barcodeSearchVariants, normalizeBarcode } from './barcode.ts'
+import { barcodeSearchVariants, normalizeBarcode } from './barcode'
 
 export const MB_BASE = 'https://musicbrainz.org/ws/2'
 export const MB_USER_AGENT =

@@ -3,6 +3,7 @@ import { createWorker, type Worker } from '../src/app'
 import type { Env } from '../src/env'
 import { AUD, createTokenFactory, TEAM_DOMAIN, type TokenFactory } from './accessTokens'
 import { startHarness, type Harness } from './harness'
+import { unusedLookup } from './lookupDeps'
 
 let h: Harness
 let tokens: TokenFactory
@@ -12,7 +13,7 @@ let env: Env
 beforeAll(async () => {
   h = await startHarness()
   tokens = await createTokenFactory()
-  worker = createWorker({ accessKeys: () => tokens.keys })
+  worker = createWorker({ accessKeys: () => tokens.keys, lookup: unusedLookup })
   env = { ...h.env, ACCESS_TEAM_DOMAIN: TEAM_DOMAIN, ACCESS_AUD: AUD }
 })
 afterAll(async () => {
@@ -63,7 +64,7 @@ describe('GET /api/me', () => {
 
   it('does not try to build the Access key set while unconfigured', async () => {
     const accessKeys = vi.fn(() => tokens.keys)
-    const unconfigured = createWorker({ accessKeys })
+    const unconfigured = createWorker({ accessKeys, lookup: unusedLookup })
     const res = await unconfigured.fetch(
       new Request('https://spike.test/api/me', { headers: { 'Cf-Access-Jwt-Assertion': await tokens.sign() } }),
       { ...env, ACCESS_TEAM_DOMAIN: '' },

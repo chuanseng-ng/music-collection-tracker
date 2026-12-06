@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barcodeSearchVariants, expandUpcE, normalizeBarcode, normalizeDetected } from './barcode.ts'
+import { barcodeSearchVariants, expandUpcE, normalizeBarcode, normalizeDetected } from '../src/shared/barcode'
 
 describe('normalizeBarcode', () => {
   it.each([

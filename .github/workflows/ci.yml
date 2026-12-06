@@ -36,13 +36,3 @@ jobs:
       - run: npm run build
       # Bundles the Worker and checks wrangler.jsonc and the assets directory, without uploading.
       - run: npx wrangler deploy --dry-run --config workers/api/wrangler.jsonc
-  edge-functions:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      # Type-checks each Edge Function entry (and everything it imports) under Deno.
-      # The root package.json puts Deno in manual node_modules mode; =auto lets it fetch npm: imports itself.
-      - run: deno check --node-modules-dir=auto supabase/functions/*/index.ts

@@ -6,6 +6,7 @@ import { MAX_PHOTO_BYTES, sniffPhotoType } from '../src/photos'
 import { AUD, createTokenFactory, TEAM_DOMAIN, type TokenFactory } from './accessTokens'
 import { addHousehold, addMember } from './fixtures'
 import { startHarness, type Harness } from './harness'
+import { unusedLookup } from './lookupDeps'
 
 let h: Harness
 let tokens: TokenFactory
@@ -15,7 +16,7 @@ let env: Env
 beforeAll(async () => {
   h = await startHarness()
   tokens = await createTokenFactory()
-  worker = createWorker({ accessKeys: () => tokens.keys })
+  worker = createWorker({ accessKeys: () => tokens.keys, lookup: unusedLookup })
   env = { ...h.env, ACCESS_TEAM_DOMAIN: TEAM_DOMAIN, ACCESS_AUD: AUD }
 })
 afterAll(async () => {

@@ -2,6 +2,7 @@ import type { JWTVerifyGetKey } from 'jose'
 import { isAccessConfigured, verifyAccessRequest } from './auth'
 import type { Env } from './env'
 import { errorJson, json } from './http'
+import { lookupReleases, type LookupDeps } from './lookup/handler'
 import { getPhoto, putPhoto } from './photos'
 import { createSpikeItem } from './spike/items'
 import { ensureUser } from './users'
@@ -13,6 +14,8 @@ export type Worker = {
 export type WorkerDeps = {
   /** Where the Access signing keys come from: the team's JWKS in production, a local set in tests. */
   accessKeys(env: Env): JWTVerifyGetKey
+  /** MusicBrainz access for /api/lookup: the real fetch and throttle in production, fakes in tests. */
+  lookup: LookupDeps
 }
 
 export type Caller = { userId: string; email: string }
@@ -32,21 +35,28 @@ type Route = {
   handle(rc: RouteContext): Promise<Response>
 }
 
-const ROUTES: Route[] = [
-  {
-    method: 'GET',
-    path: /^\/api\/me$/,
-    handle: async ({ caller }) => json({ email: caller.email, userId: caller.userId }),
-  },
-  {
-    // SPIKE ONLY: lets the signed-in owner create a personal test item to attach a photo to.
-    method: 'POST',
-    path: /^\/api\/spike\/items$/,
-    handle: async ({ env, caller }) => json({ id: await createSpikeItem(env.DB, caller.userId) }, 201),
-  },
-  { method: 'PUT', path: /^\/api\/items\/(?<id>[^/]+)\/photo$/, handle: putPhoto },
-  { method: 'GET', path: /^\/api\/items\/(?<id>[^/]+)\/photo$/, handle: getPhoto },
-]
+function routes(deps: WorkerDeps): Route[] {
+  return [
+    {
+      method: 'GET',
+      path: /^\/api\/me$/,
+      handle: async ({ caller }) => json({ email: caller.email, userId: caller.userId }),
+    },
+    {
+      // SPIKE ONLY: lets the signed-in owner create a personal test item to attach a photo to.
+      method: 'POST',
+      path: /^\/api\/spike\/items$/,
+      handle: async ({ env, caller }) => json({ id: await createSpikeItem(env.DB, caller.userId) }, 201),
+    },
+    { method: 'PUT', path: /^\/api\/items\/(?<id>[^/]+)\/photo$/, handle: putPhoto },
+    { method: 'GET', path: /^\/api\/items\/(?<id>[^/]+)\/photo$/, handle: getPhoto },
+    {
+      method: 'GET',
+      path: /^\/api\/lookup$/,
+      handle: ({ request }) => lookupReleases(new URL(request.url).searchParams, deps.lookup),
+    },
+  ]
+}
 
 async function authenticate(request: Request, env: Env, deps: WorkerDeps): Promise<Caller | Response> {
   const config = { teamDomain: env.ACCESS_TEAM_DOMAIN, aud: env.ACCESS_AUD }
@@ -70,6 +80,7 @@ function isAllowedWrite(request: Request): boolean {
 }
 
 export function createWorker(deps: WorkerDeps): Worker {
+  const table = routes(deps)
   return {
     async fetch(request, env, ctx) {
       const { pathname } = new URL(request.url)
@@ -77,7 +88,7 @@ export function createWorker(deps: WorkerDeps): Worker {
         return request.method === 'GET' ? json({ ok: true }) : errorJson(405, 'method_not_allowed')
       }
 
-      const matches = ROUTES.map((route) => ({ route, match: route.path.exec(pathname) })).filter((m) => m.match)
+      const matches = table.map((route) => ({ route, match: route.path.exec(pathname) })).filter((m) => m.match)
       if (matches.length === 0) return errorJson(404, 'not_found')
       const hit = matches.find((m) => m.route.method === request.method)
       if (!hit?.match) return errorJson(405, 'method_not_allowed')

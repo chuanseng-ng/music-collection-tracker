@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import type { ReleaseCandidate } from '../../../supabase/functions/_shared/musicbrainz.ts'
+import type { ReleaseCandidate } from '../../../workers/api/src/shared/musicbrainz'
 import { lookupReleases } from '../../features/lookup/lookup'
 import type { LookupInput } from '../../features/lookup/lookup'
 

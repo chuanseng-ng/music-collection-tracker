@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { normalizeBarcode, normalizeDetected } from '../../../supabase/functions/_shared/barcode.ts'
+import { normalizeBarcode, normalizeDetected } from '../../../workers/api/src/shared/barcode'
 import { createDecoder, pickDecoderKind } from './decoder'
 import type { BarcodeDecoder, DecodedSymbol, DetectorGlobal } from './decoder'
 

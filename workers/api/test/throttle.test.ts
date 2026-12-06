@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createThrottle } from './throttle.ts'
+import { createThrottle } from '../src/lookup/throttle'
 
 function fakeClock() {
   let t = 0

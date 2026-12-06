@@ -13,7 +13,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('cloudflare spike api client', () => {
+describe('worker api client', () => {
   it('getMe returns the signed-in identity, sending same-origin credentials and not following redirects', async () => {
     stubFetch(Response.json({ email: 'owner@example.com', userId: 'u1' }))
     expect(await getMe()).toEqual({ email: 'owner@example.com', userId: 'u1' })
@@ -38,6 +38,22 @@ describe('cloudflare spike api client', () => {
     const error = await uploadCover('i1', new Blob(['x'], { type: 'image/jpeg' })).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ status: 413, code: 'too_large' })
+  })
+
+  it('carries the Worker message as userMessage, or null when there is none', async () => {
+    stubFetch(Response.json({ error: 'invalid_lookup', message: 'Invalid barcode' }, { status: 400 }))
+    expect(await getMe().catch((e: unknown) => e)).toMatchObject({
+      status: 400,
+      code: 'invalid_lookup',
+      userMessage: 'Invalid barcode',
+    })
+    stubFetch(Response.json({ error: 'too_large' }, { status: 413 }))
+    expect(await getMe().catch((e: unknown) => e)).toMatchObject({ code: 'too_large', userMessage: null })
+  })
+
+  it('falls back to http_error when the error body is not JSON', async () => {
+    stubFetch(new Response('<html>', { status: 502 }))
+    expect(await getMe().catch((e: unknown) => e)).toMatchObject({ status: 502, code: 'http_error', userMessage: null })
   })
 
   it('createSpikeItem POSTs and returns the new id', async () => {
