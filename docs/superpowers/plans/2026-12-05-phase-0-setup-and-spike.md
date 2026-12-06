@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-06** by [the Phase 0 Cloudflare rework plan](2026-12-06-phase-0-cloudflare-rework.md) (PRD v0.3 moved the backend from Supabase to Cloudflare). Kept unchanged as history.
+
 # Phase 0 – Setup & Spike Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -22,19 +24,20 @@
 - **Cover photos:** one per item, JPEG, longest side ≤ **1600 px**, target ≈ 300 KB (`maxSizeMB: 0.4`), **EXIF removed**. Input files ≤ 25 MB. Allowed inputs: JPEG, PNG, WebP, HEIC/HEIF.
 - **TypeScript:** `verbatimModuleSyntax` and `erasableSyntaxOnly` are on, so use `import type` for types and **no `enum`s** (use string-literal unions).
 - **Tests:** Vitest with `globals: false`, so import `describe/it/expect/vi` explicitly.
+- **Edge Functions:** `supabase/functions/_shared/` is runtime-neutral (no `npm:`/`jsr:`/URL imports, no `Deno.*`), because the app and Vitest import it too. Deno-only helpers go in `supabase/functions/_deno/`. Each function keeps its logic in a testable `handler.ts` and a thin Deno `index.ts`. See `supabase/functions/README.md`.
 
 ---
 
 ## File structure (end of Phase 0)
 
 ```
-.github/workflows/ci.yml                 CI: lint, typecheck, unit tests, build
+.github/workflows/ci.yml                 CI: lint, typecheck, unit tests, build; deno check of Edge Functions
 .nvmrc  .env.example  LICENSE  README.md
 package.json  vite.config.ts  vitest.config.ts  tsconfig*.json  .oxlintrc.json  index.html
 src/
   main.tsx                               React entry
-  index.css                              Tailwind import + retro theme tokens
-  app/routes.tsx                         Route table (shared by app and tests)
+  index.css                              Tailwind import + retro theme tokens + focus ring colour
+  app/routes.tsx                         Route table (shared by app and tests; spike pages lazy-loaded)
   app/router.ts                          createBrowserRouter(routes)
   app/AppShell.tsx                       Header, nav, <Outlet/>
   app/AppShell.test.tsx
@@ -63,8 +66,14 @@ supabase/
   functions/_shared/barcode.test.ts
   functions/_shared/musicbrainz.ts       Request parsing, URL building, response mapping
   functions/_shared/musicbrainz.test.ts
-  functions/musicbrainz-lookup/index.ts  Deno Edge Function
+  functions/_shared/throttle.ts          Per-isolate ≥1.1 s throttle (Phase 1 replaces it)
+  functions/_shared/throttle.test.ts
+  functions/musicbrainz-lookup/handler.ts  Request logic (runtime-neutral, dependencies injected)
+  functions/musicbrainz-lookup/handler.test.ts
+  functions/musicbrainz-lookup/index.ts  Deno entry: Deno.serve(createLookupHandler(...))
+  functions/README.md                    Where Edge Function code goes (_shared vs _deno)
 workers/maintenance/
+  tsconfig.json                          Worker typecheck (referenced from the root tsconfig.json)
   wrangler.toml                          Daily cron
   src/index.ts                           Keep-alive ping (Phase 1 adds trash purge)
   src/index.test.ts
@@ -125,7 +134,7 @@ npm install -D vitest@5.1.2 jsdom@31.0.1 @testing-library/react@16.3.3 @testing-
 
 ```ts
 import { defineConfig, mergeConfig } from 'vitest/config'
-import viteConfig from './vite.config'
+import viteConfig from './vite.config.ts'
 
 export default mergeConfig(
   viteConfig,
@@ -133,11 +142,13 @@ export default mergeConfig(
     test: {
       environment: 'jsdom',
       globals: false,
-      css: false,
+      // Process only index.css so the contrast test can read it via ?raw; other CSS stays stubbed.
+      css: { include: [/index\.css/] },
       setupFiles: ['./src/test/setup.ts'],
       include: [
         'src/**/*.test.{ts,tsx}',
         'supabase/functions/_shared/**/*.test.ts',
+        'supabase/functions/*/handler.test.ts',
         'workers/**/*.test.ts',
       ],
       env: {
@@ -149,6 +160,8 @@ export default mergeConfig(
   }),
 )
 ```
+
+As built, this is the final file: `css.include` comes from Task 2 (contrast test) and the `handler.test.ts` glob from Task 6; add them then if you follow the tasks in order. Add `"vitest.config.ts"` next to `"vite.config.ts"` in `tsconfig.node.json` `include`, so `tsc -b` type-checks it.
 
 - [ ] **Step 5: Create `src/test/setup.ts`**
 
@@ -300,12 +313,10 @@ git commit -m "chore: scaffold Vite React TS app with Vitest, CI and MIT licence
 - [ ] **Step 1: Write the failing contrast test `src/styles/contrast.test.ts`**
 
 ```ts
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import css from '../index.css?raw'
 
 function readTokens(): Record<string, string> {
-  const css = readFileSync(resolve(__dirname, '../index.css'), 'utf8')
   const tokens: Record<string, string> = {}
   for (const m of css.matchAll(/--color-([a-z-]+):\s*(#[0-9a-fA-F]{6})/g)) tokens[m[1]] = m[2]
   return tokens
@@ -340,12 +351,47 @@ describe('theme colour contrast', () => {
     expect(contrast(tokens[text], tokens[bg])).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+// Focus ring (WCAG 1.4.11, 3:1). The ring colour is the --focus-ring custom property: a default on
+// :root, overridable per surface with `.bg-<surface> { --focus-ring: var(--color-<token>) }`.
+// The ring sits outside the element (outline-offset), so it is drawn on the surrounding surface.
+// List every surface a focusable element can sit on; add a surface (and an override if needed)
+// before placing focusable elements on teal, maroon or ink.
+const RING_SURFACES = ['paper', 'paper-dark', 'mustard']
+
+function focusRingColours(): { fallback: string | undefined; overrides: Record<string, string> } {
+  const fallback = /:root\s*\{[^}]*--focus-ring:\s*var\(--color-([a-z-]+)\)/.exec(css)?.[1]
+  const overrides: Record<string, string> = {}
+  for (const m of css.matchAll(/\.bg-([a-z-]+)\s*\{[^}]*--focus-ring:\s*var\(--color-([a-z-]+)\)/g)) {
+    overrides[m[1]] = m[2]
+  }
+  return { fallback, overrides }
+}
+
+describe('focus ring contrast', () => {
+  const tokens = readTokens()
+  const { fallback, overrides } = focusRingColours()
+
+  it('draws :focus-visible with the --focus-ring colour', () => {
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:[^;}]*var\(--focus-ring\)/)
+    expect(fallback, 'missing :root --focus-ring').toBeDefined()
+  })
+
+  it.each(RING_SURFACES)('focus ring on %s meets 3:1', (surface) => {
+    const ring = overrides[surface] ?? fallback ?? ''
+    expect(tokens[ring], `missing --color-${ring}`).toBeDefined()
+    expect(tokens[surface], `missing --color-${surface}`).toBeDefined()
+    expect(contrast(tokens[ring], tokens[surface])).toBeGreaterThanOrEqual(3)
+  })
+})
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `npx vitest run src/styles/contrast.test.ts`
-Expected: FAIL: `ENOENT … index.css`.
+Expected: FAIL: Vite can't resolve `../index.css?raw`.
+
+The test reads the CSS with Vite's `?raw` import (typed by `vite/client`), so the app config needs no Node types; don't add `"node"` to `tsconfig.app.json`. Vitest stubs CSS by default, so `vitest.config.ts` sets `test.css: { include: [/index\.css/] }`. The focus-ring checks (WCAG 1.4.11, 3:1) cover every surface a focusable element can sit on.
 
 - [ ] **Step 3: Create `src/index.css`**
 
@@ -371,8 +417,18 @@ html {
   font-family: var(--font-body);
 }
 
+/* Focus ring colour per surface (WCAG 1.4.11, ≥3:1; checked in src/styles/contrast.test.ts).
+   Teal on paper; ink on mustard (teal is only 2.75:1 there). Inherited by everything inside. */
+:root {
+  --focus-ring: var(--color-teal);
+}
+
+.bg-mustard {
+  --focus-ring: var(--color-ink);
+}
+
 :focus-visible {
-  outline: 3px solid var(--color-teal);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 ```
@@ -380,7 +436,7 @@ html {
 - [ ] **Step 4: Run the contrast test**
 
 Run: `npx vitest run src/styles/contrast.test.ts`
-Expected: PASS, 6 tests.
+Expected: PASS, 10 tests.
 
 - [ ] **Step 5: Add the Tailwind plugin to `vite.config.ts`**
 
@@ -745,8 +801,8 @@ git commit -m "feat: local Supabase project, validated env and client, ping RPC"
 - Modify: `src/app/routes.tsx`, `tsconfig.app.json`
 
 **Interfaces:**
-- Produces (`supabase/functions/_shared/barcode.ts`): `type BarcodeKind = 'EAN-13' | 'UPC-A' | 'EAN-8'`; `normalizeBarcode(raw: string): { code: string; kind: BarcodeKind } | null`; `barcodeSearchVariants(code: string): string[]`.
-- Produces (`src/features/scan/decoder.ts`): `type DecoderKind = 'native' | 'zxing'`; `type DetectorGlobal`; `pickDecoderKind(g: DetectorGlobal): Promise<DecoderKind>`; `createDecoder(kind: DecoderKind): Promise<BarcodeDecoder>` with `BarcodeDecoder = { decode(image: ImageData): Promise<string[]> }`.
+- Produces (`supabase/functions/_shared/barcode.ts`): `type BarcodeKind = 'EAN-13' | 'UPC-A' | 'EAN-8'`; `normalizeBarcode(raw: string): { code: string; kind: BarcodeKind } | null`; `barcodeSearchVariants(code: string): string[]`; `expandUpcE(code: string): string | null`; `normalizeDetected(text: string, format: string): string | null`.
+- Produces (`src/features/scan/decoder.ts`): `type DecoderKind = 'native' | 'zxing'`; `type DetectorGlobal`; `pickDecoderKind(g: DetectorGlobal): Promise<DecoderKind>`; `createDecoder(kind: DecoderKind): Promise<BarcodeDecoder>` with `type DecodedSymbol = { text: string; format: string }` and `BarcodeDecoder = { decode(image: ImageData): Promise<DecodedSymbol[]> }`.
 - Produces (`BarcodeScanner.tsx`): `<BarcodeScanner onDetected={(code: string) => void} />`. `code` is always a normalised, checksum-valid barcode.
 
 - [ ] **Step 1: Let the app tsconfig see the shared folder.** In `tsconfig.app.json` change `"include": ["src"]` to:
@@ -1214,7 +1270,14 @@ export function ScanSpikePage() {
 }
 ```
 
-- [ ] **Step 15: Add the route** in `src/app/routes.tsx`: import `ScanSpikePage` and add `{ path: 'spike/scan', element: <ScanSpikePage /> },` before the `'*'` route.
+- [ ] **Step 15: Add the route** in `src/app/routes.tsx`, before the `'*'` route. Spike pages are lazy-loaded (react-router's `lazy`) so their libraries stay out of the main chunk:
+
+```tsx
+{
+  path: 'spike/scan',
+  lazy: async () => ({ Component: (await import('../pages/spike/ScanSpikePage')).ScanSpikePage }),
+},
+```
 
 - [ ] **Step 16: Run all checks**
 
@@ -1230,6 +1293,11 @@ git add -A
 git commit -m "feat(spike): barcode validation, native/zxing decoder and scanner page"
 ```
 
+**As built / deviations (review fixes, see the repo for the final code):**
+- `decode()` returns `{ text, format }[]` (format is the decoder's own name, e.g. `upc_e` or `UPC-E`), and the scanner normalises each read with `normalizeDetected(text, format)`, not `normalizeBarcode`.
+- Full UPC-E support: the decoders also look for UPC-E; `expandUpcE` expands an 8-digit UPC-E (number system 0 or 1) to UPC-A and checks its check digit. `normalizeDetected` also accepts a UPC-E read that is already expanded (12/13 digits, validated by `normalizeBarcode`) and a bare 6-digit body (number system 0, check digit computed). An invalid 8-digit UPC-E is never reinterpreted as EAN-8.
+- Scanner lifecycle: each scan tick has its own try/catch; the camera stream is stopped if start-up fails; after every `await` the effect re-checks cancellation; a `mountedRef` guards state updates after unmount; the decoder is created once and cached; `ImageBitmap`s are closed after use. `BarcodeScanner.lifecycle.test.tsx` covers these.
+
 ---
 
 ### Task 5: Cover image preparation (spike)
@@ -1244,22 +1312,22 @@ git commit -m "feat(spike): barcode validation, native/zxing decoder and scanner
 - [ ] **Step 1: Write the failing test `src/features/photos/prepareImage.test.ts`**
 
 ```ts
-import { describe, expect, it, vi } from 'vitest'
-import { COVER_MAX_PX, hasExif, isHeicHeader, prepareCoverImage, validateImageInput } from './prepareImage'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { compressionLibUrl, COVER_MAX_PX, hasExif, isHeicHeader, prepareCoverImage, validateImageInput } from './prepareImage'
 import type { PrepareDeps } from './prepareImage'
 
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0))
 
-function heicHeader(brand = 'heic'): Uint8Array {
+function heicHeader(brand = 'heic'): Uint8Array<ArrayBuffer> {
   return new Uint8Array([0, 0, 0, 0x18, ...ascii('ftyp'), ...ascii(brand), 0, 0, 0, 0])
 }
 
-function jpegWithExif(): Uint8Array {
+function jpegWithExif(): Uint8Array<ArrayBuffer> {
   // SOI, APP1 (length 8 = 2 length bytes + "Exif\0\0"), SOS
   return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08, ...ascii('Exif'), 0, 0, 0xff, 0xda, 0, 2])
 }
 
-function jpegWithoutExif(): Uint8Array {
+function jpegWithoutExif(): Uint8Array<ArrayBuffer> {
   // SOI, APP0 JFIF (length 7 = 2 length bytes + "JFIF\0"), SOS
   return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x07, ...ascii('JFIF'), 0, 0xff, 0xda, 0, 2])
 }
@@ -1322,9 +1390,21 @@ describe('prepareCoverImage', () => {
       fileType: 'image/jpeg',
       useWebWorker: true,
       preserveExif: false,
+      libURL: expect.any(String),
     })
     expect(out.name).toBe('cover.jpg')
     expect(out.type).toBe('image/jpeg')
+  })
+
+  it('loads the compression worker script from our own bundle, never a CDN', async () => {
+    const deps = fakeDeps()
+    await prepareCoverImage(new File([jpegWithExif()], 'x.jpg', { type: 'image/jpeg' }), deps)
+    const options = vi.mocked(deps.compress).mock.calls[0][1]
+    expect(options.libURL).toBe(compressionLibUrl())
+    expect(options.libURL).toMatch(/browser-image-compression/)
+    expect(options.libURL).not.toMatch(/jsdelivr|unpkg|cdn/i)
+    // Absolute and same-origin: importScripts() inside the library's blob: worker cannot resolve a relative path.
+    expect(new URL(options.libURL).origin).toBe(window.location.origin)
   })
 
   it('converts HEIC (detected by bytes, even with empty MIME) before compressing', async () => {
@@ -1340,6 +1420,18 @@ describe('prepareCoverImage', () => {
     ).rejects.toThrow(/JPEG, PNG, WebP or HEIC/)
   })
 })
+
+describe('module import', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('does not touch the DOM until a cover is prepared (libURL is resolved lazily)', async () => {
+    vi.resetModules()
+    vi.stubGlobal('document', undefined)
+    await expect(import('./prepareImage')).resolves.toHaveProperty('prepareCoverImage')
+  })
+})
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -1350,6 +1442,18 @@ Expected: FAIL: cannot resolve `./prepareImage`.
 - [ ] **Step 3: Create `src/features/photos/prepareImage.ts`**
 
 ```ts
+// Self-hosted copy of the library's UMD build. With useWebWorker the library importScripts()
+// this inside its blob: worker; without libURL it would fetch it from cdn.jsdelivr.net.
+import compressionLibAsset from 'browser-image-compression/dist/browser-image-compression.js?url'
+
+/**
+ * Absolute URL of the bundled worker script. Absolute because a blob: worker cannot resolve a
+ * root-relative URL; computed on use so importing this module never touches the DOM.
+ */
+export function compressionLibUrl(): string {
+  return new URL(compressionLibAsset, document.baseURI).href
+}
+
 export const COVER_MAX_PX = 1600
 export const MAX_INPUT_BYTES = 25 * 1024 * 1024
 
@@ -1364,6 +1468,7 @@ export type CompressOptions = {
   fileType: 'image/jpeg'
   useWebWorker: boolean
   preserveExif: false
+  libURL: string
 }
 
 export type PrepareDeps = {
@@ -1434,6 +1539,7 @@ export async function prepareCoverImage(file: File, deps: PrepareDeps = defaultD
     fileType: 'image/jpeg',
     useWebWorker: true,
     preserveExif: false,
+    libURL: compressionLibUrl(),
   })
   return new File([compressed], 'cover.jpg', { type: 'image/jpeg' })
 }
@@ -1442,7 +1548,9 @@ export async function prepareCoverImage(file: File, deps: PrepareDeps = defaultD
 - [ ] **Step 4: Run the test**
 
 Run: `npx vitest run src/features/photos/prepareImage.test.ts`
-Expected: PASS, 12 tests.
+Expected: PASS, 13 tests.
+
+With `useWebWorker: true`, browser-image-compression runs in a `blob:` worker that `importScripts()` its own UMD build, by default from `cdn.jsdelivr.net`. That would break "no third-party requests", so `libURL` points at the copy Vite bundles (`?url` import), made absolute because a `blob:` worker can't resolve a root-relative URL. `compressionLibUrl()` resolves it when a cover is prepared, not at import, so importing the module never touches `document`. After `npm run build`, `dist/assets/` holds a `browser-image-compression-*.js` asset; the jsdelivr string left in the library code is only its unused default.
 
 - [ ] **Step 5: Create `src/pages/spike/PhotoSpikePage.tsx`** (shows before/after so EXIF removal and rotation can be checked on real phones)
 
@@ -1551,7 +1659,7 @@ export function PhotoSpikePage() {
 }
 ```
 
-- [ ] **Step 6: Add the route**: import `PhotoSpikePage` in `src/app/routes.tsx` and add `{ path: 'spike/photo', element: <PhotoSpikePage /> },` before `'*'`.
+- [ ] **Step 6: Add the route** in `src/app/routes.tsx`, lazy like the scan page: `{ path: 'spike/photo', lazy: async () => ({ Component: (await import('../pages/spike/PhotoSpikePage')).PhotoSpikePage }) },` before `'*'`.
 
 - [ ] **Step 7: Run all checks**
 
@@ -1583,8 +1691,8 @@ git commit -m "feat(spike): cover image preparation (HEIC, resize, EXIF strip) a
 ### Task 6: MusicBrainz lookup (shared parser, Edge Function, client, spike page)
 
 **Files:**
-- Create: `supabase/functions/_shared/musicbrainz.ts`, `supabase/functions/_shared/musicbrainz.test.ts`, `supabase/functions/musicbrainz-lookup/index.ts`, `src/features/lookup/lookup.ts`, `src/features/lookup/lookup.test.ts`, `src/pages/spike/LookupSpikePage.tsx`
-- Modify: `src/app/routes.tsx`
+- Create: `supabase/functions/_shared/musicbrainz.ts`, `supabase/functions/_shared/musicbrainz.test.ts`, `supabase/functions/_shared/throttle.ts`, `supabase/functions/_shared/throttle.test.ts`, `supabase/functions/musicbrainz-lookup/handler.ts`, `supabase/functions/musicbrainz-lookup/handler.test.ts`, `supabase/functions/musicbrainz-lookup/index.ts`, `supabase/functions/README.md`, `src/features/lookup/lookup.ts`, `src/features/lookup/lookup.test.ts`, `src/pages/spike/LookupSpikePage.tsx`
+- Modify: `src/app/routes.tsx`, `vitest.config.ts`, `tsconfig.app.json`, `.github/workflows/ci.yml`
 
 **Interfaces:**
 - Consumes: `normalizeBarcode`, `barcodeSearchVariants` from `_shared/barcode.ts`; `supabase` from `src/lib/supabase.ts`.
@@ -1598,7 +1706,9 @@ git commit -m "feat(spike): cover image preparation (HEIC, resize, EXIF strip) a
   - `summarizeMedia(media: Array<{ format?: string | null }>): string`
   - `mapSearchResponse(json: unknown): ReleaseCandidate[]`
   - `interface ReleaseCandidate { mbid: string; title: string; artistCredit: string; artists: Array<{ mbid: string; name: string; sortName: string }>; year: number | null; country: string | null; label: string | null; catalogNumber: string | null; barcode: string | null; format: ItemFormat; formatQty: number; formatSummary: string; releaseType: string | null; coverUrl: string; score: number }`
-- Produces (`src/features/lookup/lookup.ts`): `type LookupInput = { barcode: string } | { artist?: string; title?: string }`; `lookupReleases(input: LookupInput): Promise<ReleaseCandidate[]>` (throws `Error` with a user-readable message).
+- Produces (`_shared/throttle.ts`): `createThrottle(minIntervalMs, deps?): () => Promise<void>` (slots reserved synchronously, so concurrent callers queue).
+- Produces (`musicbrainz-lookup/handler.ts`): `interface LookupHandlerDeps { fetch: typeof fetch; throttle(): Promise<void> }`; `createLookupHandler(deps): (req: Request) => Promise<Response>`.
+- Produces (`src/features/lookup/lookup.ts`): `type LookupInput = { barcode: string } | { artist?: string; title?: string }`; `lookupReleases(input: LookupInput): Promise<ReleaseCandidate[]>` (throws `Error` with a user-readable message: the function's `{ error }` for 4xx and 503, otherwise a generic one).
 
 - [ ] **Step 1: Write the failing test `supabase/functions/_shared/musicbrainz.test.ts`**
 
@@ -1926,10 +2036,14 @@ export function mapSearchResponse(json: unknown): ReleaseCandidate[] {
 Run: `npx vitest run supabase/functions/_shared/musicbrainz.test.ts`
 Expected: PASS (all cases).
 
-- [ ] **Step 5: Create the Edge Function `supabase/functions/musicbrainz-lookup/index.ts`**
+- [ ] **Step 5: Create the Edge Function.** The request logic lives in a runtime-neutral `handler.ts` (dependencies injected, so Vitest can test it); `index.ts` only wires it to `Deno.serve`. The throttle is its own module, `_shared/throttle.ts` (tested in `throttle.test.ts`), which reserves each slot synchronously so concurrent requests queue ≥1.1 s apart within an isolate. Every MusicBrainz request has a 10 s timeout, a non-JSON reply becomes 502, and anything unexpected becomes a 500 JSON reply that still carries the CORS headers.
+
+`supabase/functions/musicbrainz-lookup/handler.ts`:
 
 ```ts
 import { buildSearchUrl, mapSearchResponse, MB_USER_AGENT, parseLookupRequest } from '../_shared/musicbrainz.ts'
+
+// Runtime-neutral (no Deno globals) so it can be unit-tested under Vitest; index.ts wires it to Deno.serve.
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -1944,16 +2058,13 @@ function json(body: unknown, status = 200): Response {
   })
 }
 
-// Per-isolate throttle (≥1.1 s between calls). Phase 1 replaces this with a
-// database-backed throttle that holds across isolates, plus a release cache.
-let lastCallAt = 0
-async function throttle(): Promise<void> {
-  const wait = lastCallAt + 1100 - Date.now()
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
-  lastCallAt = Date.now()
+export interface LookupHandlerDeps {
+  fetch: typeof fetch
+  /** Resolves when the next MusicBrainz call may go out (≥1.1 s apart). */
+  throttle(): Promise<void>
 }
 
-Deno.serve(async (req) => {
+async function lookup(req: Request, deps: LookupHandlerDeps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
 
@@ -1966,11 +2077,12 @@ Deno.serve(async (req) => {
   const parsed = parseLookupRequest(body)
   if (!parsed.ok) return json({ error: parsed.error }, 400)
 
-  await throttle()
+  await deps.throttle()
   let res: Response
   try {
-    res = await fetch(buildSearchUrl(parsed.value), {
+    res = await deps.fetch(buildSearchUrl(parsed.value), {
       headers: { 'User-Agent': MB_USER_AGENT, Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
     })
   } catch {
     return json({ error: "Couldn't reach MusicBrainz. Try again, or enter the details manually." }, 502)
@@ -1978,11 +2090,83 @@ Deno.serve(async (req) => {
   if (res.status === 503) return json({ error: 'MusicBrainz is busy. Try again in a moment.' }, 503)
   if (!res.ok) return json({ error: `MusicBrainz error ${res.status}` }, 502)
 
-  return json({ candidates: mapSearchResponse(await res.json()) })
-})
+  let payload: unknown
+  try {
+    payload = await res.json()
+  } catch {
+    return json({ error: 'MusicBrainz returned an unexpected response.' }, 502)
+  }
+  return json({ candidates: mapSearchResponse(payload) })
+}
+
+export function createLookupHandler(deps: LookupHandlerDeps): (req: Request) => Promise<Response> {
+  return async (req) => {
+    try {
+      return await lookup(req, deps)
+    } catch (error) {
+      // Without this the runtime answers 500 with no CORS headers, which the browser reports as a network error.
+      console.error('musicbrainz-lookup failed', error)
+      return json({ error: 'Something went wrong looking that up.' }, 500)
+    }
+  }
+}
 ```
 
-This file uses Deno globals, so it must stay out of the browser typecheck. `tsconfig.app.json` only includes `src` and `supabase/functions/_shared`, so no change is needed.
+`supabase/functions/musicbrainz-lookup/index.ts`:
+
+```ts
+import { createThrottle } from '../_shared/throttle.ts'
+import { createLookupHandler } from './handler.ts'
+
+// Per-isolate throttle (≥1.1 s between calls). Phase 1 replaces this with a
+// database-backed throttle that holds across isolates, plus a release cache.
+const throttle = createThrottle(1100)
+
+// fetch is wrapped so it is never called with `deps` as its receiver.
+Deno.serve(createLookupHandler({ fetch: (input, init) => fetch(input, init), throttle }))
+```
+
+`supabase/functions/_shared/throttle.ts`:
+
+```ts
+export interface ThrottleDeps {
+  now(): number
+  sleep(ms: number): Promise<void>
+}
+
+const realDeps: ThrottleDeps = {
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}
+
+/** Returns a function that resolves once the caller's slot (≥ minIntervalMs after the previous one) arrives. */
+export function createThrottle(minIntervalMs: number, deps: ThrottleDeps = realDeps): () => Promise<void> {
+  let last = Number.NEGATIVE_INFINITY
+  return async () => {
+    // Reserve the slot synchronously so concurrent callers queue behind each other.
+    const slot = Math.max(deps.now(), last + minIntervalMs)
+    last = slot
+    await deps.sleep(slot - deps.now())
+  }
+}
+```
+
+Add `handler.test.ts` next to the handler (it fakes `fetch` and `throttle`: preflight, 405, 400, User-Agent and timeout signal, 502/503/bad JSON, and the 500 with CORS headers). Add `'supabase/functions/*/handler.test.ts'` to `vitest.config.ts` `include`, and `"supabase/functions/*/handler*.ts"` to `tsconfig.app.json` `include`. `index.ts` uses Deno globals, so it stays out of the browser typecheck; CI checks it with Deno instead. Add this job to `.github/workflows/ci.yml`:
+
+```yaml
+  edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      # Type-checks each Edge Function entry (and everything it imports) under Deno.
+      # The root package.json puts Deno in manual node_modules mode; =auto lets it fetch npm: imports itself.
+      - run: deno check --node-modules-dir=auto supabase/functions/*/index.ts
+```
+
+Imports between function files are relative and keep the `.ts` extension, so they resolve under both Deno and Vite. `supabase/functions/README.md` records the `_shared` (runtime-neutral) vs `_deno` (Deno-only) rule.
 
 - [ ] **Step 6: Write the failing client test `src/features/lookup/lookup.test.ts`**
 
@@ -2014,6 +2198,30 @@ describe('lookupReleases', () => {
       'Lookup failed. Check your connection, or enter the details manually.',
     )
   })
+
+  it('surfaces the server message on a 400 response', async () => {
+    const context = new Response(JSON.stringify({ error: 'Invalid barcode' }), { status: 400 })
+    invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
+    await expect(lookupReleases({ barcode: '123' })).rejects.toThrow('Invalid barcode')
+  })
+
+  it.each([
+    [503, 'MusicBrainz is busy. Try again in a moment.'],
+    [405, 'Method not allowed'],
+    [429, 'Too many lookups'],
+  ])('surfaces the server message on a %i response', async (status, message) => {
+    const context = new Response(JSON.stringify({ error: message }), { status })
+    invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(message)
+  })
+
+  it.each([500, 502])('uses the generic message on a %i response', async (status) => {
+    const context = new Response(JSON.stringify({ error: 'MusicBrainz error 500' }), { status })
+    invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('FunctionsHttpError'), { context }) })
+    await expect(lookupReleases({ barcode: '036000291452' })).rejects.toThrow(
+      'Lookup failed. Check your connection, or enter the details manually.',
+    )
+  })
 })
 ```
 
@@ -2030,12 +2238,35 @@ import { supabase } from '../../lib/supabase'
 
 export type LookupInput = { barcode: string } | { artist?: string; title?: string }
 
+// The Edge Function's `{ error }` is user-facing for client errors (4xx) and "busy" (503).
+// Other failures (500, 502…) fall back to the generic message.
+function hasUserFacingMessage(status: number): boolean {
+  return (status >= 400 && status < 500) || status === 503
+}
+
+// supabase-js puts the failed Response on `error.context` for non-2xx replies.
+async function serverMessage(error: unknown): Promise<string | null> {
+  const context = (error as { context?: unknown } | null)?.context
+  if (!(context instanceof Response) || !hasUserFacingMessage(context.status)) return null
+  try {
+    const body: unknown = await context.json()
+    const message = (body as { error?: unknown } | null)?.error
+    return typeof message === 'string' && message ? message : null
+  } catch {
+    return null
+  }
+}
+
 export async function lookupReleases(input: LookupInput): Promise<ReleaseCandidate[]> {
   const { data, error } = await supabase.functions.invoke<{ candidates?: ReleaseCandidate[] }>(
     'musicbrainz-lookup',
     { body: input },
   )
-  if (error) throw new Error('Lookup failed. Check your connection, or enter the details manually.')
+  if (error) {
+    throw new Error(
+      (await serverMessage(error)) ?? 'Lookup failed. Check your connection, or enter the details manually.',
+    )
+  }
   return data?.candidates ?? []
 }
 ```
@@ -2043,7 +2274,7 @@ export async function lookupReleases(input: LookupInput): Promise<ReleaseCandida
 - [ ] **Step 9: Run the test**
 
 Run: `npx vitest run src/features/lookup/lookup.test.ts`
-Expected: PASS, 3 tests.
+Expected: PASS, 9 tests.
 
 - [ ] **Step 10: Create `src/pages/spike/LookupSpikePage.tsx`**
 
@@ -2143,7 +2374,7 @@ export function LookupSpikePage() {
 }
 ```
 
-- [ ] **Step 11: Add the route**: import `LookupSpikePage` and add `{ path: 'spike/lookup', element: <LookupSpikePage /> },` before `'*'`.
+- [ ] **Step 11: Add the route**, lazy like the others: `{ path: 'spike/lookup', lazy: async () => ({ Component: (await import('../pages/spike/LookupSpikePage')).LookupSpikePage }) },` before `'*'`. `src/app/AppShell.test.tsx` checks each spike route renders (`findByRole`) and has `lazy`, not `element`. As built, the root route also has `HydrateFallback: RouteLoading` (`src/app/RouteLoading.tsx`), so a direct load of a spike URL shows "Loading…" instead of a blank page. A test checks this.
 
 - [ ] **Step 12: Try it locally**
 
@@ -2166,7 +2397,8 @@ git commit -m "feat(spike): MusicBrainz lookup edge function, shared parser and 
 ### Task 7: Maintenance worker (keep-alive)
 
 **Files:**
-- Create: `workers/maintenance/wrangler.toml`, `workers/maintenance/src/index.ts`, `workers/maintenance/src/index.test.ts`
+- Create: `workers/maintenance/wrangler.toml`, `workers/maintenance/tsconfig.json`, `workers/maintenance/src/index.ts`, `workers/maintenance/src/index.test.ts`
+- Modify: `tsconfig.json` (as built: adds `{ "path": "./workers/maintenance/tsconfig.json" }` to `references`, so `tsc -b` type-checks the worker with its own config: ES2023 + DOM libs, no Node types, `include: ["src"]`)
 
 **Interfaces:**
 - Consumes: `public.ping()` RPC (Task 3).
@@ -2326,6 +2558,15 @@ Check: Cloudflare dashboard → the worker → Settings → Triggers shows the c
 
 Test URL: https://music-collection-tracker.pages.dev (or the PR preview URL)
 
+## Cloud setup checks
+| Check | Result |
+|---|---|
+| `supabase db push --remote` applied the ping migration | |
+| `musicbrainz-lookup` Edge Function deployed and answers `/spike/lookup` | |
+| Maintenance worker cron shown in Cloudflare → Settings → Triggers | |
+| Worker log shows `{"job":"maintenance","ping":"ok"}` | |
+| Preview deploy for this PR loads | |
+
 ## Barcode scanning (/spike/scan)
 | Device / browser | Decoder used (native/zxing) | CD barcode read? | Vinyl barcode read? | Time to detect | Notes |
 |---|---|---|---|---|---|
@@ -2334,6 +2575,8 @@ Test URL: https://music-collection-tracker.pages.dev (or the PR preview URL)
 | Desktop / Chrome + webcam | | | | | |
 | Camera permission denied → manual entry works? | | | | | |
 | Photo-of-barcode fallback works? | | | | | |
+| UPC-E (short 8-digit barcode): text returned by native and by zxing, and is it expanded to the right 12-digit UPC-A? | | | | | |
+| Leaving the page mid-scan turns the camera light off | | | | | |
 
 ## Cover photo preparation (/spike/photo)
 | Device | Input (type, size) | Output size (px, KB) | Output EXIF = no? | Orientation correct? | Time |
@@ -2343,6 +2586,8 @@ Test URL: https://music-collection-tracker.pages.dev (or the PR preview URL)
 | Android – camera JPEG | | | | | |
 | Desktop – large JPEG/PNG | | | | | |
 
+Network tab during compression: every request goes to this site's own origin (the compression worker script is `/assets/browser-image-compression-*.js`, never `cdn.jsdelivr.net`): 
+
 ## MusicBrainz lookup (/spike/lookup)
 | Case | Result |
 |---|---|
@@ -2351,6 +2596,7 @@ Test URL: https://music-collection-tracker.pages.dev (or the PR preview URL)
 | Old record, text search only | |
 | Cassette text search | |
 | Two quick searches → second throttled ~1 s | |
+| Empty / invalid input shows the server's message (not "check your connection") | |
 
 ## Decisions for Phase 1
 - Anything that failed above, and the chosen fix:

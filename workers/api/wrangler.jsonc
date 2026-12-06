@@ -1,0 +1,34 @@
+// The app's one Worker: serves the built app (static assets from ../../dist) and /api/*.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "music-collection-tracker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Preview URLs are not covered by the Access app on workers.dev, so keep them off.
+  "preview_urls": false,
+  "assets": {
+    "directory": "../../dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "music-collection-tracker",
+      "database_id": "f2c783b6-c135-41a8-bb49-6c29b3c7fd4c",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Private bucket, served only through the Worker. mct-backups is bound when the export feature lands.
+  "r2_buckets": [{ "binding": "COVERS", "bucket_name": "mct-covers" }],
+  "vars": {
+    // Set by the owner's setup for the production Access app. Not secrets: the team domain is shown
+    // on the Access login redirect, the AUD is in every token. Empty = the API fails closed.
+    // Never edit these in the dashboard: `wrangler deploy` overwrites them from this file.
+    "ACCESS_TEAM_DOMAIN": "https://flat-water-2ce4.cloudflareaccess.com",
+    "ACCESS_AUD": "afbe561da6292e22a4ce9554813bd24a82a7cc0eca202b8a0735b7b72f2c4c5f"
+  },
+  // Workers Logs: per-invocation CPU time is read from here (see docs/spikes/cloudflare-spike-results.md).
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}

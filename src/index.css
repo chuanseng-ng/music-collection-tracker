@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f4e9d8;
+  --color-paper-dark: #e8d8bf;
+  --color-ink: #2b1d14;
+  --color-mustard: #e0a93b;
+  --color-teal: #2f6f6a;
+  --color-maroon: #7a2e2e;
+  --color-orange: #d9622b;
+
+  --font-display: "Rockwell", "Roboto Slab", "Courier New", Georgia, serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+
+/* Focus ring colour per surface (WCAG 1.4.11, ≥3:1; checked in src/styles/contrast.test.ts).
+   Teal on paper; ink on mustard (teal is only 2.75:1 there). Inherited by everything inside. */
+:root {
+  --focus-ring: var(--color-teal);
+}
+
+.bg-mustard {
+  --focus-ring: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
