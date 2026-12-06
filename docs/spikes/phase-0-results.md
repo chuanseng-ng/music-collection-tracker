@@ -10,17 +10,17 @@ and photo preparation need no backend; they were never run, so run them in the s
 ## Production setup checks
 | Check | Result |
 |---|---|
-| `npx wrangler d1 create music-collection-tracker` printed a `database_id` (committed in `workers/api/wrangler.jsonc`) | |
-| `npm run cf:migrate:remote` applied `0001_initial_schema.sql` | |
-| R2 `mct-covers` exists. `npx wrangler r2 bucket dev-url get mct-covers`: public access via r2.dev disabled. `npx wrangler r2 bucket domain list mct-covers`: no custom domains | |
-| R2 `mct-backups` exists, same checks, and is not bound to the Worker | |
-| `npm run cf:deploy` printed `https://music-collection-tracker.<subdomain>.workers.dev` | |
-| Before Access: `/api/health` → `{"ok":true}`, `/api/me` → `{"error":"access_not_configured"}` | |
+| `npx wrangler d1 create music-collection-tracker` printed a `database_id` (committed in `workers/api/wrangler.jsonc`) | OK. `database_id` committed in 1992322 |
+| `npm run cf:migrate:remote` applied `0001_initial_schema.sql` | OK |
+| R2 `mct-covers` exists. `npx wrangler r2 bucket dev-url get mct-covers`: public access via r2.dev disabled. `npx wrangler r2 bucket domain list mct-covers`: no custom domains | OK, private |
+| R2 `mct-backups` exists, same checks, and is not bound to the Worker | OK, private, not bound |
+| `npm run cf:deploy` printed `https://music-collection-tracker.<subdomain>.workers.dev` | OK |
+| Before Access: `/api/health` → `{"ok":true}`, `/api/me` → `{"error":"access_not_configured"}` | OK |
 | Worker → **Access** tab → "Protect this Worker behind Access", Scope **All traffic** | |
 | Reusable policy `mct-users`: Allow, Include → Emails = owner's email only. No "Email domain" or "Cloudflare account" policy attached | |
 | Login methods on the application: One-time PIN only | |
 | Application session duration 1 week; Zero Trust global session timeout 1 week | |
-| Right after enabling Access: `curl -sI <url>/api/me` → 302 to `<team>.cloudflareaccess.com`, or 403; never an app response | |
+| Right after enabling Access: `curl -sI <url>/api/me` → 302 to `<team>.cloudflareaccess.com`, or 403; never an app response | OK |
 | After the vars commit and redeploy: a private window shows the PIN page; `/spike/cloudflare` shows "Signed in as …" | |
 | Worker Settings: no preview URLs; no Cron Triggers | |
 | Any dashboard label that differed from the runbook | |
